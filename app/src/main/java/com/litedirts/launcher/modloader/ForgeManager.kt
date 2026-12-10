@@ -106,7 +106,13 @@ class ForgeManager(
 
         versionJson?.let { vJson ->
             console.info("Forge", "Downloading Forge version libraries...")
-            val libRes = libraryManager.downloadLibraries(vJson, verifyChecksums = false, isPaused = isPaused, onProgress = onProgress)
+            val libRes = libraryManager.downloadLibraries(
+                versionJson = vJson,
+                verifyChecksums = false,
+                allowUnresolvedLocalArtifacts = true,
+                isPaused = isPaused,
+                onProgress = onProgress
+            )
             if (libRes.isFailure) {
                 return@withContext Result.failure(libRes.exceptionOrNull() ?: Exception("Failed to download Forge libraries"))
             }
@@ -114,7 +120,13 @@ class ForgeManager(
 
         installProfileJson?.let { pJson ->
             console.info("Forge", "Downloading Forge installer processor libraries...")
-            libraryManager.downloadLibraries(pJson, verifyChecksums = false, isPaused = isPaused, onProgress = onProgress)
+            libraryManager.downloadLibraries(
+                versionJson = pJson,
+                verifyChecksums = false,
+                allowUnresolvedLocalArtifacts = true,
+                isPaused = isPaused,
+                onProgress = onProgress
+            )
         }
 
         // Execute headless installer if an executable Android OpenJDK runtime is available

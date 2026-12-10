@@ -31,11 +31,21 @@ class AssetManager(private val storage: StorageManager) {
         val indexId = assetIndexObj.getString("id")
         val indexUrl = assetIndexObj.getString("url")
         val indexSha1 = assetIndexObj.optString("sha1").takeIf { it.isNotBlank() }
+        val indexSize = assetIndexObj.optLong("size", -1L).takeIf { it >= 0L }
 
         val indexFile = File(storage.assetIndexesDir, "$indexId.json")
-        if (!indexFile.exists() || (verifyChecksums && indexSha1 != null && ApiClient.computeSha1(indexFile) != indexSha1)) {
+        val indexNeedsDownload = !indexFile.exists() ||
+            (verifyChecksums && indexSize != null && indexSize > 0L && indexFile.length() != indexSize) ||
+            (verifyChecksums && indexSha1 != null && !ApiClient.computeSha1(indexFile).equals(indexSha1, ignoreCase = true))
+        if (indexNeedsDownload) {
             onProgress(InstallProgress("Asset Index", 0, 1, "$indexId.json"))
-            val indexRes = ApiClient.downloadFile(indexUrl, indexFile, indexSha1, isPaused = isPaused)
+            val indexRes = ApiClient.downloadFile(
+                urlStr = indexUrl,
+                targetFile = indexFile,
+                expectedSha1 = if (verifyChecksums) indexSha1 else null,
+                expectedSize = if (verifyChecksums) indexSize else null,
+                isPaused = isPaused
+            )
             if (indexRes.isFailure) {
                 return@withContext Result.failure(indexRes.exceptionOrNull() ?: Exception("Failed to download asset index"))
             }
@@ -50,11 +60,17 @@ class AssetManager(private val storage: StorageManager) {
         for (spec in specs) {
             val target = File(storage.assetObjectsDir, "${spec.subDir}/${spec.hash}")
             val needsDownload = !target.exists() ||
-                target.length() != spec.size ||
-                (verifyChecksums && ApiClient.computeSha1(target) != spec.hash)
+                (spec.size > 0L && target.length() != spec.size) ||
+                (verifyChecksums && !ApiClient.computeSha1(target).equals(spec.hash, ignoreCase = true))
 
             if (needsDownload) {
-                val res = ApiClient.downloadFile(spec.downloadUrl, target, if (verifyChecksums) spec.hash else null, isPaused = isPaused)
+                val res = ApiClient.downloadFile(
+                    urlStr = spec.downloadUrl,
+                    targetFile = target,
+                    expectedSha1 = if (verifyChecksums) spec.hash else null,
+                    expectedSize = if (verifyChecksums && spec.size > 0L) spec.size else null,
+                    isPaused = isPaused
+                )
                 if (res.isFailure) {
                     return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Asset failed: ${spec.key}"))
                 }

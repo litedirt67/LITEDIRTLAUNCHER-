@@ -158,6 +158,7 @@ object ApiClient {
         urlStr: String,
         targetFile: File,
         expectedSha1: String? = null,
+        expectedSize: Long? = null,
         maxRetries: Int = 3,
         allowResume: Boolean = true,
         isPaused: () -> Boolean = { false },
@@ -167,6 +168,9 @@ object ApiClient {
         val partFile = File(targetFile.parentFile, "${targetFile.name}.part")
 
         withRetry(maxRetries) {
+            if (expectedSize != null && expectedSize > 0L && partFile.exists() && partFile.length() > expectedSize) {
+                partFile.delete()
+            }
             val existingBytes = if (allowResume && partFile.exists()) partFile.length() else 0L
             val conn = (URL(urlStr).openConnection() as HttpURLConnection).apply {
                 connectTimeout = 15000
@@ -211,6 +215,12 @@ object ApiClient {
                             onProgress(downloaded, totalBytes)
                         }
                     }
+                }
+
+                if (expectedSize != null && expectedSize > 0L && partFile.length() != expectedSize) {
+                    val actualSize = partFile.length()
+                    partFile.delete()
+                    throw Exception("Size verification failed for ${targetFile.name}: expected $expectedSize bytes, got $actualSize bytes")
                 }
 
                 if (!expectedSha1.isNullOrBlank()) {
@@ -265,5 +275,10 @@ object ApiClient {
             }
         }
         return digest.digest().joinToString("") { "%02x".format(it) }
+    }
+
+    fun computeSha1(bytes: ByteArray): String {
+        val digest = MessageDigest.getInstance("SHA-1")
+        return digest.digest(bytes).joinToString("") { "%02x".format(it) }
     }
 }

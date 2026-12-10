@@ -67,7 +67,18 @@ class VersionManager(private val storage: StorageManager) {
         }
     }
 
-    suspend fun getVersionPackage(versionUrl: String): Result<JSONObject> {
-        return ApiClient.fetchJson(versionUrl)
-    }
+    suspend fun getVersionPackage(versionUrl: String, expectedSha1: String? = null): Result<JSONObject> =
+        withContext(Dispatchers.IO) {
+            if (expectedSha1.isNullOrBlank()) {
+                ApiClient.fetchJson(versionUrl)
+            } else {
+                ApiClient.fetchText(versionUrl).mapCatching { rawText ->
+                    val actualSha1 = ApiClient.computeSha1(rawText.toByteArray(Charsets.UTF_8))
+                    if (!actualSha1.equals(expectedSha1, ignoreCase = true)) {
+                        throw Exception("Version metadata SHA-1 mismatch: expected $expectedSha1, got $actualSha1")
+                    }
+                    JSONObject(rawText)
+                }
+            }
+        }
 }

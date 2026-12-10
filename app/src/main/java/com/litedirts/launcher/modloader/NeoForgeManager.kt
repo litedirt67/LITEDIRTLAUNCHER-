@@ -102,7 +102,13 @@ class NeoForgeManager(
 
         versionJson?.let { vJson ->
             console.info("NeoForge", "Downloading NeoForge version libraries...")
-            val libRes = libraryManager.downloadLibraries(vJson, verifyChecksums = false, isPaused = isPaused, onProgress = onProgress)
+            val libRes = libraryManager.downloadLibraries(
+                versionJson = vJson,
+                verifyChecksums = false,
+                allowUnresolvedLocalArtifacts = true,
+                isPaused = isPaused,
+                onProgress = onProgress
+            )
             if (libRes.isFailure) {
                 return@withContext Result.failure(libRes.exceptionOrNull() ?: Exception("Failed to download NeoForge libraries"))
             }
@@ -110,7 +116,13 @@ class NeoForgeManager(
 
         installProfileJson?.let { pJson ->
             console.info("NeoForge", "Downloading NeoForge processor libraries...")
-            libraryManager.downloadLibraries(pJson, verifyChecksums = false, isPaused = isPaused, onProgress = onProgress)
+            libraryManager.downloadLibraries(
+                versionJson = pJson,
+                verifyChecksums = false,
+                allowUnresolvedLocalArtifacts = true,
+                isPaused = isPaused,
+                onProgress = onProgress
+            )
         }
 
         val reqJava = JavaRuntimeManager.getRequiredJavaVersion(gameVersion)

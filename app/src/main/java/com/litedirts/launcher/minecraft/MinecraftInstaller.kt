@@ -39,7 +39,10 @@ class MinecraftInstaller(
             console.info("Installer", "Starting installation for Minecraft ${version.id}...")
             onProgress(InstallProgress("Fetching Package Metadata", 0, 1, "${version.id}.json"))
 
-            val pkgResult = versionManager.getVersionPackage(version.url)
+            val pkgResult = versionManager.getVersionPackage(
+                versionUrl = version.url,
+                expectedSha1 = if (verifyChecksums) version.sha1.takeIf { it.isNotBlank() } else null
+            )
             val pkgJson = pkgResult.getOrElse {
                 console.error("Installer", "Failed to fetch package metadata for ${version.id}: ${it.message}")
                 return@withContext Result.failure(it)
@@ -53,11 +56,19 @@ class MinecraftInstaller(
             val clientObj = pkgJson.optJSONObject("downloads")?.optJSONObject("client")
             val clientUrl = clientObj?.optString("url")
             val clientSha1 = clientObj?.optString("sha1")?.takeIf { it.isNotBlank() }
+            val clientSize = clientObj?.optLong("size", -1L)?.takeIf { it >= 0L }
             val clientJar = storage.getClientJar(version.id)
 
-            if (!clientUrl.isNullOrBlank()) {
-                val needsJar = !clientJar.exists() ||
-                    (verifyChecksums && clientSha1 != null && ApiClient.computeSha1(clientJar) != clientSha1)
+            if (clientUrl.isNullOrBlank()) {
+                if (!clientJar.exists() || clientJar.length() == 0L) {
+                    val err = IllegalStateException("Version ${version.id} is missing required downloads.client.url")
+                    console.error("Installer", err.message ?: "Missing client URL")
+                    return@withContext Result.failure(err)
+                }
+            } else {
+                val sizeMismatch = verifyChecksums && clientSize != null && clientSize > 0L && clientJar.length() != clientSize
+                val sha1Mismatch = verifyChecksums && clientSha1 != null && !ApiClient.computeSha1(clientJar).equals(clientSha1, ignoreCase = true)
+                val needsJar = !clientJar.exists() || clientJar.length() == 0L || sizeMismatch || sha1Mismatch
 
                 if (needsJar) {
                     console.info("Installer", "Downloading client.jar for ${version.id}...")
@@ -66,6 +77,7 @@ class MinecraftInstaller(
                         urlStr = clientUrl,
                         targetFile = clientJar,
                         expectedSha1 = if (verifyChecksums) clientSha1 else null,
+                        expectedSize = if (verifyChecksums) clientSize else null,
                         isPaused = isPaused
                     ) { downloaded, total ->
                         if (total > 0) {
@@ -81,14 +93,16 @@ class MinecraftInstaller(
                 }
             }
 
-            // 2. Download Libraries & Extract Native Classifiers
+            // 2. Download Libraries & Extract Compatible Native Classifiers
             console.info("Installer", "Resolving and downloading Java libraries for ${version.id}...")
             val nativesDir = storage.getVersionNativesDirectory(version.id)
             val libsRes = libraryManager.downloadLibraries(
                 versionJson = pkgJson,
                 verifyChecksums = verifyChecksums,
                 extractNativesDir = nativesDir,
+                allowUnresolvedLocalArtifacts = false,
                 isPaused = isPaused,
+                onLog = { msg -> console.info("LibraryResolver", msg) },
                 onProgress = onProgress
             )
             if (libsRes.isFailure) {
@@ -124,8 +138,11 @@ class MinecraftInstaller(
     fun validateInstallation(versionId: String, verifyChecksums: Boolean = false): VersionIntegrityReport {
         val json = versionManager.readLocalVersionJson(versionId)
         val clientJar = storage.getClientJar(versionId)
-        val expectedJarSha1 = json?.optJSONObject("downloads")?.optJSONObject("client")?.optString("sha1")?.takeIf { it.isNotBlank() }
+        val clientObj = json?.optJSONObject("downloads")?.optJSONObject("client")
+        val expectedJarSha1 = clientObj?.optString("sha1")?.takeIf { it.isNotBlank() }
+        val expectedJarSize = clientObj?.optLong("size", -1L)?.takeIf { it >= 0L }
         val jarOk = clientJar.exists() && clientJar.length() > 0 &&
+            (!verifyChecksums || expectedJarSize == null || expectedJarSize <= 0L || clientJar.length() == expectedJarSize) &&
             (!verifyChecksums || expectedJarSha1 == null || ApiClient.computeSha1(clientJar).equals(expectedJarSha1, true))
 
         val libResult = if (json != null) {

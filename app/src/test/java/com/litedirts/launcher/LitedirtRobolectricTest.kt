@@ -249,6 +249,77 @@ class LitedirtRobolectricTest {
         assertFalse(report.hasClientJar)
     }
 
+    @Test
+    fun `library manager skips missing optional artifact and rejects size or sha1 corruption`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val storage = StorageManager(context)
+        val libManager = LibraryManager(storage) {
+            com.litedirts.launcher.minecraft.RuntimePlatform(osName = "linux", abi = "arm64-v8a", isAndroid = true)
+        }
+
+        val validBytes = "valid-jar-bytes".toByteArray()
+        val validSha1 = com.litedirts.launcher.core.network.ApiClient.computeSha1(validBytes)
+        val validFile = File(storage.librariesDir, "com/example/valid/1.0/valid-1.0.jar").apply {
+            parentFile?.mkdirs()
+            writeBytes(validBytes)
+        }
+
+        val versionJson = JSONObject(
+            """
+            {
+              "libraries": [
+                {
+                  "name": "com.example:valid:1.0",
+                  "downloads": {
+                    "artifact": {
+                      "path": "com/example/valid/1.0/valid-1.0.jar",
+                      "sha1": "$validSha1",
+                      "size": ${validBytes.size},
+                      "url": "https://libraries.minecraft.net/com/example/valid/1.0/valid-1.0.jar"
+                    }
+                  }
+                },
+                {
+                  "name": "com.example:optional-missing:1.0",
+                  "optional": true,
+                  "downloads": {
+                    "artifact": {
+                      "path": "com/example/optional-missing/1.0/optional-missing-1.0.jar",
+                      "url": ""
+                    }
+                  }
+                },
+                {
+                  "name": "org.lwjgl.lwjgl:lwjgl-platform:2.9.0",
+                  "downloads": {
+                    "classifiers": {
+                      "natives-linux": {
+                        "path": "org/lwjgl/lwjgl/lwjgl-platform/2.9.0/lwjgl-platform-2.9.0-natives-linux.jar",
+                        "sha1": "2ba5dcb11048147f1a74eff2deb192c001321f77",
+                        "size": 569061,
+                        "url": "https://libraries.minecraft.net/org/lwjgl/lwjgl/lwjgl-platform/2.9.0/lwjgl-platform-2.9.0-natives-linux.jar"
+                      }
+                    }
+                  },
+                  "natives": { "linux": "natives-linux", "windows": "natives-windows" }
+                }
+              ]
+            }
+            """.trimIndent()
+        )
+
+        val dlRes = libManager.downloadLibraries(versionJson, verifyChecksums = true)
+        assertTrue(dlRes.isSuccess)
+        assertEquals(1, dlRes.getOrThrow().size)
+        assertTrue(libManager.validateLibraries(versionJson, verifyChecksums = true).isComplete)
+
+        // Corrupt size and verify validation detects corruption
+        validFile.writeBytes("corrupt".toByteArray())
+        val corruptValidation = libManager.validateLibraries(versionJson, verifyChecksums = true)
+        assertFalse(corruptValidation.isComplete)
+        assertTrue(corruptValidation.missingOrCorrupt.contains("com.example:valid:1.0"))
+    }
+
     private fun writeMinimalTarGz(destFile: File, entryPath: String, content: ByteArray) {
         val tarBuffer = ByteArrayOutputStream()
         val header = ByteArray(512)
