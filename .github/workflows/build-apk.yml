@@ -1,7 +1,10 @@
-name: Build LiteDirt APK
+name: Build & Release Litedirt Launcher
 
 on:
   push:
+    branches: ["main", "master"]
+    tags: ["v*"]
+  pull_request:
     branches: ["main", "master"]
   workflow_dispatch:
 
@@ -9,7 +12,7 @@ permissions:
   contents: write
 
 jobs:
-  build-apk:
+  build-and-test:
     runs-on: ubuntu-latest
 
     steps:
@@ -27,33 +30,66 @@ jobs:
         with:
           gradle-version: "9.3.1"
 
-      - name: Prepare debug signing keystore
+      - name: Prepare debug keystore
         run: |
-          if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          else
+          if [ ! -f debug.keystore ]; then
             keytool -genkeypair -v -keystore debug.keystore \
               -storepass android -alias androiddebugkey -keypass android \
               -keyalg RSA -keysize 2048 -validity 10000 \
               -dname "CN=Android Debug,O=Android,C=US"
           fi
 
-      - name: Build installable APK
-        run: gradle :app:assembleDebug --no-daemon
+      - name: Run JVM & Robolectric unit tests
+        run: gradle :app:testDebugUnitTest --no-daemon
 
-      - name: Copy APK with app name
-        run: cp app/build/outputs/apk/debug/app-debug.apk LiteDirtLauncher.apk
+      - name: Build Debug APK
+        run: |
+          gradle :app:assembleDebug --no-daemon
+          cp app/build/outputs/apk/debug/app-debug.apk LitedirtLauncher-v1.0.0-debug.apk
 
-      - name: Upload APK Artifact
+      - name: Check release signing secrets
+        id: signing_check
+        env:
+          HAS_KEYSTORE: ${{ secrets.RELEASE_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.STORE_PASSWORD != '' }}
+          HAS_KEY_PASS: ${{ secrets.KEY_PASSWORD != '' }}
+        run: |
+          if [ "$HAS_KEYSTORE" = "true" ] && [ "$HAS_STORE_PASS" = "true" ] && [ "$HAS_KEY_PASS" = "true" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Decode Release Keystore & Build Release APK + AAB
+        if: steps.signing_check.outputs.ready == 'true'
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: |
+          echo "$RELEASE_KEYSTORE_BASE64" | base64 -d > "$KEYSTORE_PATH"
+          gradle :app:assembleRelease :app:bundleRelease --no-daemon
+          cp app/build/outputs/apk/release/app-release.apk LitedirtLauncher-v1.0.0-release.apk
+          cp app/build/outputs/bundle/release/app-release.aab LitedirtLauncher-v1.0.0-release.aab
+          rm -f "$KEYSTORE_PATH"
+
+      - name: Upload Build Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: LiteDirtLauncher-apk
-          path: LiteDirtLauncher.apk
+          name: LitedirtLauncher-v1.0.0-artifacts
+          path: |
+            LitedirtLauncher-v1.0.0-*.apk
+            LitedirtLauncher-v1.0.0-*.aab
 
-      - name: Publish GitHub Release with APK
+      - name: Prepare Tagged GitHub Release (Draft)
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signing_check.outputs.ready == 'true'
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v1.0.${{ github.run_number }}
-          name: LiteDirt Launcher v1.0.${{ github.run_number }}
-          files: LiteDirtLauncher.apk
-          generate_release_notes: true
+          tag_name: ${{ github.ref_name }}
+          name: Litedirt Launcher ${{ github.ref_name }}
+          body_path: RELEASE_NOTES.md
+          draft: true
+          files: |
+            LitedirtLauncher-v1.0.0-release.apk
+            LitedirtLauncher-v1.0.0-release.aab

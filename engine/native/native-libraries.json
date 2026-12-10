@@ -1,0 +1,29 @@
+{
+  "libraries": [
+    {
+      "name": "libgl4es_114.so",
+      "purpose": "GL4ES 1.1.4 OpenGL 2.1 to GLES 2.0 translation",
+      "required": true
+    },
+    {
+      "name": "libgl4es_115.so",
+      "purpose": "GL4ES 1.1.5 OpenGL 3.2 Core profile translation",
+      "required": false
+    },
+    {
+      "name": "liblwjgl.so",
+      "purpose": "LWJGL Android surface and event bindings",
+      "required": true
+    },
+    {
+      "name": "libopenal.so",
+      "purpose": "OpenAL sound engine bridge to Android OpenSL ES / AAudio",
+      "required": true
+    },
+    {
+      "name": "libpojavexec.so",
+      "purpose": "Mojo/Pojav-compatible JNI JVM invocation & surface bridge",
+      "required": false
+    }
+  ]
+}

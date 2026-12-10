@@ -17,7 +17,7 @@ import java.net.URLEncoder
 import java.security.MessageDigest
 
 object ApiClient {
-    private const val USER_AGENT = "LitedirtLauncher/1.0 (@litedirts; Android)"
+    private const val USER_AGENT = "LitedirtLauncher/1.0.0 (@litedirts; Android)"
 
     suspend fun fetchJson(
         urlStr: String,

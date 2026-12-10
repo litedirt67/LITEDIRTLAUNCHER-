@@ -1,0 +1,32 @@
+{
+  "profiles": [
+    {
+      "id": "gl4es_114",
+      "name": "GL4ES 1.1.4 (Stable)",
+      "description": "OpenGL 2.1 wrapper over mobile GLES 2.0 (Best for 1.16.5 and older).",
+      "libraryName": "libgl4es_114.so",
+      "flags": ["-Dorg.lwjgl.opengl.libname=libgl4es_114.so"]
+    },
+    {
+      "id": "gl4es_115",
+      "name": "GL4ES 1.1.5 (Modern)",
+      "description": "OpenGL 3.2 core profile emulation for 1.17+ versions.",
+      "libraryName": "libgl4es_115.so",
+      "flags": ["-Dorg.lwjgl.opengl.libname=libgl4es_115.so", "-Dgl4es.coreprofile=true"]
+    },
+    {
+      "id": "zink_vulkan",
+      "name": "Mesa Zink (Vulkan)",
+      "description": "Translates Desktop OpenGL 4.6 to Vulkan (Requires Vulkan 1.2+ GPU).",
+      "libraryName": "libzink.so",
+      "flags": ["-Dorg.lwjgl.opengl.libname=libzink.so"]
+    },
+    {
+      "id": "virgl",
+      "name": "VirGL (Hardware Accelerated)",
+      "description": "Virtual GPU pipe to Android host driver.",
+      "libraryName": "libvirgl.so",
+      "flags": ["-Dorg.lwjgl.opengl.libname=libvirgl.so"]
+    }
+  ]
+}
