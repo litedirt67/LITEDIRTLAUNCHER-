@@ -1,0 +1,6 @@
+{
+  "name": "LiteDirt Launcher",
+  "description": "Android Minecraft Java Edition Launcher with Mojang version downloader, Fabric & Forge loader management, runtime JVM supervisor, custom touch controls, and mods manager.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
