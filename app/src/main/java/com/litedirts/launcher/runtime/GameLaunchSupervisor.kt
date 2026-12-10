@@ -145,7 +145,7 @@ class GameLaunchSupervisor(
             "version_type" to profile.modLoader.displayName,
             "natives_directory" to nativesDir.absolutePath,
             "launcher_name" to "LitedirtLauncher",
-            "launcher_version" to "1.0.0",
+            "launcher_version" to "1.0.4",
             "classpath_separator" to ":",
             "library_directory" to storage.librariesDir.absolutePath
         )

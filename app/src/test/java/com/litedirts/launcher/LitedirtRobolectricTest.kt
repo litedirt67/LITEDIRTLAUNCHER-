@@ -636,6 +636,31 @@ class LitedirtRobolectricTest {
         assertTrue(corruptValidation.missingOrCorrupt.contains("com.example:valid:1.0"))
     }
 
+    @Test
+    fun `asset manager materializes legacy virtual and resources assets`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val storage = StorageManager(context)
+        val assetManager = AssetManager(storage)
+        val objFile = File(storage.assetObjectsDir, "ab/abcdef123456").apply {
+            parentFile?.mkdirs()
+            writeText("sound-data")
+        }
+
+        assetManager.materializeLegacyAsset(
+            objectFile = objFile,
+            assetKey = "sound/random/click.ogg",
+            isVirtual = true,
+            mapToResources = true
+        )
+
+        val virtualOut = File(storage.assetsDir, "virtual/legacy/sound/random/click.ogg")
+        val resourcesOut = File(storage.defaultRootDir, "resources/sound/random/click.ogg")
+        assertTrue(virtualOut.exists())
+        assertTrue(resourcesOut.exists())
+        assertEquals("sound-data", virtualOut.readText())
+        assertEquals("sound-data", resourcesOut.readText())
+    }
+
     private fun writeMinimalTarGz(destFile: File, entryPath: String, content: ByteArray) {
         val tarBuffer = ByteArrayOutputStream()
         val header = ByteArray(512)

@@ -16,8 +16,8 @@ android {
     applicationId = "com.litedirts.launcher"
     minSdk = 24
     targetSdk = 36
-    versionCode = 10000
-    versionName = "1.0.0"
+    versionCode = 10004
+    versionName = "1.0.4"
 
     ndk {
       abiFilters += listOf("arm64-v8a", "x86_64")

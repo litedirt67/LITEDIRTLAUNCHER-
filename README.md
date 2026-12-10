@@ -7,7 +7,7 @@
 ## Release & Identity
 
 - **App Name:** Litedirt Launcher
-- **Version:** `1.0.0` (`versionCode: 10000`)
+- **Version:** `1.0.4` (`versionCode: 10004`)
 - **Creator:** `@litedirts`
 - **Package Name:** `com.litedirts.launcher`
 - **License:** Apache License 2.0 (see `LICENSE`)
@@ -39,7 +39,7 @@
 ## Installation & Building
 
 ### Installing Prebuilt APK
-1. Download `LitedirtLauncher-v1.0.0-release.apk` (or debug APK) onto an `arm64-v8a` / `x86_64` Android 7.0+ device.
+1. Download `LitedirtLauncher-v1.0.4-release.apk` (or debug APK) onto an `arm64-v8a` / `x86_64` Android 7.0+ device.
 2. Enable **Install unknown apps** for your file manager/browser if prompted.
 3. Install the APK and open **Litedirt Launcher**.
 
@@ -66,7 +66,7 @@
 
 - **External Native `.so` Binaries Not Bundled in Source Repo:** `app/src/main/jniLibs/` does not ship compiled native binaries (`libgl4es_114.so` / `libgl4es_115.so` / `libzink.so` / `libvirgl.so`, `liblwjgl.so`, `libopenal.so`, `libpojavexec.so`). Without these native Android libraries and an executable Android OpenJDK (`bin/java`), `GameLaunchSupervisor` blocks game launch and reports the missing runtime dependencies in the Console screen.
 - **JRE `.tar.xz` Extraction:** Pure-Kotlin runtime extraction supports `.zip` and `.tar.gz` Android JRE archives; `.tar.xz` archives depend on device `tar` support if not pre-extracted.
-- **R8 Minification Disabled by Default (`isMinifyEnabled = false`):** Kept disabled in `v1.0.0` until full R8 runtime testing on Android hardware can be verified.
+- **R8 Minification Disabled by Default (`isMinifyEnabled = false`):** Kept disabled in `v1.0.4` until full R8 runtime testing on Android hardware can be verified.
 
 ---
 
@@ -76,7 +76,7 @@
 LitedirtLauncher/
 ├── .github/workflows/build-apk.yml        # CI/CD test, APK/AAB build, & release workflow
 ├── app/
-│   ├── build.gradle.kts                   # Android SDK 36, Compose, Room, DataStore, v1.0.0
+│   ├── build.gradle.kts                   # Android SDK 36, Compose, Room, DataStore, v1.0.4
 │   ├── proguard-rules.pro                 # R8 keep rules
 │   └── src/main/java/com/litedirts/launcher/
 │       ├── MainActivity.kt                # Liquid Glass navigation & hardware key dispatch

@@ -52,6 +52,8 @@ class AssetManager(private val storage: StorageManager) {
         }
 
         val indexJson = JSONObject(indexFile.readText())
+        val isVirtual = indexJson.optBoolean("virtual", false)
+        val mapToResources = indexJson.optBoolean("map_to_resources", false)
         val objectsJson = indexJson.optJSONObject("objects") ?: return@withContext Result.success(0)
         val specs = parseAssetIndex(objectsJson)
         val total = specs.size
@@ -75,6 +77,11 @@ class AssetManager(private val storage: StorageManager) {
                     return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Asset failed: ${spec.key}"))
                 }
             }
+
+            if (target.exists() && (isVirtual || mapToResources)) {
+                materializeLegacyAsset(target, spec.key, isVirtual = isVirtual, mapToResources = mapToResources)
+            }
+
             completed++
             if (completed % 25 == 0 || completed == total) {
                 onProgress(InstallProgress("Downloading Assets", completed, total, spec.key))
@@ -82,6 +89,29 @@ class AssetManager(private val storage: StorageManager) {
         }
 
         Result.success(total)
+    }
+
+    internal fun materializeLegacyAsset(
+        objectFile: File,
+        assetKey: String,
+        isVirtual: Boolean,
+        mapToResources: Boolean
+    ) {
+        if (!objectFile.exists()) return
+        if (isVirtual) {
+            val virtualDest = File(File(storage.assetsDir, "virtual/legacy"), assetKey)
+            if (!virtualDest.exists() || virtualDest.length() != objectFile.length()) {
+                virtualDest.parentFile?.mkdirs()
+                objectFile.copyTo(virtualDest, overwrite = true)
+            }
+        }
+        if (mapToResources) {
+            val resourcesDest = File(File(storage.defaultRootDir, "resources"), assetKey)
+            if (!resourcesDest.exists() || resourcesDest.length() != objectFile.length()) {
+                resourcesDest.parentFile?.mkdirs()
+                objectFile.copyTo(resourcesDest, overwrite = true)
+            }
+        }
     }
 
     fun parseAssetIndex(objectsJson: JSONObject): List<AssetObjectSpec> {
