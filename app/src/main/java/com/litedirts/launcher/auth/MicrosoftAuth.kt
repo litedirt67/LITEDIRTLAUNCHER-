@@ -71,6 +71,25 @@ object MicrosoftAuth {
         }
     }
 
+    suspend fun refreshAccessToken(refreshToken: String): Result<MsaTokenResult> = withContext(Dispatchers.IO) {
+        val params = mapOf(
+            "client_id" to CLIENT_ID,
+            "grant_type" to "refresh_token",
+            "refresh_token" to refreshToken,
+            "scope" to SCOPE
+        )
+        ApiClient.postForm(MSA_TOKEN_URL, params).mapCatching { json ->
+            if (json.has("access_token")) {
+                MsaTokenResult(
+                    accessToken = json.getString("access_token"),
+                    refreshToken = json.optString("refresh_token").takeIf { it.isNotBlank() } ?: refreshToken
+                )
+            } else {
+                throw Exception(json.optString("error_description", json.optString("error", "Token refresh failed")))
+            }
+        }
+    }
+
     /**
      * Polls Microsoft OAuth until authorization succeeds, expires, or fails, then completes
      * the official Xbox Live -> XSTS -> Minecraft Services authentication chain.
@@ -80,7 +99,7 @@ object MicrosoftAuth {
         onStatusUpdate: (String) -> Unit
     ): Result<Account> = withContext(Dispatchers.IO) {
         val deadline = System.currentTimeMillis() + (deviceAuth.expiresIn * 1000L)
-        val pollDelayMs = (deviceAuth.interval.coerceAtLeast(3)) * 1000L
+        var pollDelayMs = (deviceAuth.interval.coerceAtLeast(3)) * 1000L
 
         var msaToken: MsaTokenResult? = null
         while (System.currentTimeMillis() < deadline) {
@@ -91,41 +110,60 @@ object MicrosoftAuth {
                 break
             } else {
                 val err = pollRes.exceptionOrNull()?.message ?: "authorization_pending"
-                if (err != "authorization_pending" && err != "slow_down") {
-                    return@withContext Result.failure(Exception("Microsoft OAuth error: $err"))
+                when (err) {
+                    "authorization_pending" -> Unit
+                    "slow_down" -> pollDelayMs += 2000L
+                    else -> return@withContext Result.failure(Exception("Microsoft OAuth error: $err"))
                 }
             }
         }
 
         val token = msaToken ?: return@withContext Result.failure(Exception("Device code expired before sign-in completed."))
+        completeXboxToMinecraftChain(token, onStatusUpdate)
+    }
 
+    suspend fun refreshAccountSession(
+        refreshToken: String,
+        onStatusUpdate: (String) -> Unit = {}
+    ): Result<Account> = withContext(Dispatchers.IO) {
+        onStatusUpdate("Refreshing Microsoft session...")
+        val refreshed = refreshAccessToken(refreshToken).getOrElse {
+            return@withContext Result.failure(it)
+        }
+        completeXboxToMinecraftChain(refreshed, onStatusUpdate)
+    }
+
+    private suspend fun completeXboxToMinecraftChain(
+        token: MsaTokenResult,
+        onStatusUpdate: (String) -> Unit
+    ): Result<Account> {
         onStatusUpdate("Authenticating with Xbox Live...")
         val xblResult = authenticateXboxLive(token.accessToken).getOrElse {
-            return@withContext Result.failure(it)
+            return Result.failure(it)
         }
 
         onStatusUpdate("Obtaining XSTS security token...")
         val xstsResult = authorizeXsts(xblResult.first).getOrElse {
-            return@withContext Result.failure(it)
+            return Result.failure(it)
         }
 
         onStatusUpdate("Exchanging XSTS token with Minecraft Services...")
         val mcAccessToken = loginWithXbox(xstsResult.second, xstsResult.first).getOrElse {
-            return@withContext Result.failure(it)
+            return Result.failure(it)
         }
 
         onStatusUpdate("Verifying Minecraft Java Edition ownership...")
         val hasGame = checkEntitlements(mcAccessToken).getOrElse { false }
         if (!hasGame) {
-            return@withContext Result.failure(Exception("This Microsoft account does not own Minecraft: Java Edition."))
+            return Result.failure(Exception("This Microsoft account does not own Minecraft: Java Edition."))
         }
 
         onStatusUpdate("Loading Minecraft player profile...")
         val profile = fetchMinecraftProfile(mcAccessToken).getOrElse {
-            return@withContext Result.failure(it)
+            return Result.failure(it)
         }
 
-        Result.success(
+        return Result.success(
             Account(
                 id = "msa_${profile.uuid}",
                 username = profile.username,
@@ -223,5 +261,11 @@ object MicrosoftAuth {
             } else null
             McProfile(formattedUuid, name, skinUrl)
         }
+    }
+
+    fun redactTokens(text: String): String {
+        return text
+            .replace(Regex("--accessToken\\s+\\S+"), "--accessToken [REDACTED]")
+            .replace(Regex("eyJ[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+"), "[JWT_REDACTED]")
     }
 }

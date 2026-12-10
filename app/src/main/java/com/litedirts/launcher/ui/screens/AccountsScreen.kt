@@ -5,7 +5,6 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -13,14 +12,15 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ContentCopy
@@ -28,16 +28,11 @@ import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Login
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PersonAdd
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.VerifiedUser
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,6 +40,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -52,23 +50,28 @@ import androidx.compose.ui.unit.sp
 import com.litedirts.launcher.auth.DeviceCodeAuth
 import com.litedirts.launcher.core.model.Account
 import com.litedirts.launcher.core.model.AccountType
+import com.litedirts.launcher.ui.components.CircularGlassButton
+import com.litedirts.launcher.ui.components.ConcaveGlassWell
+import com.litedirts.launcher.ui.components.GlassDialog
+import com.litedirts.launcher.ui.components.GlassTextField
 import com.litedirts.launcher.ui.components.LauncherActionButton
 import com.litedirts.launcher.ui.components.LauncherPageHeader
 import com.litedirts.launcher.ui.components.LauncherPanel
 import com.litedirts.launcher.ui.components.StatusPill
+import com.litedirts.launcher.ui.theme.GlassAccent
+import com.litedirts.launcher.ui.theme.GlassAccentBright
+import com.litedirts.launcher.ui.theme.GlassAccentDeep
+import com.litedirts.launcher.ui.theme.GlassAccentSoft
+import com.litedirts.launcher.ui.theme.GlassDropShadow
+import com.litedirts.launcher.ui.theme.GlassError
+import com.litedirts.launcher.ui.theme.GlassHighlightBright
+import com.litedirts.launcher.ui.theme.GlassSuccess
+import com.litedirts.launcher.ui.theme.GlassSurfaceLight
+import com.litedirts.launcher.ui.theme.GlassSurfaceTint
+import com.litedirts.launcher.ui.theme.GlassTextMuted
+import com.litedirts.launcher.ui.theme.GlassTextPrimary
+import com.litedirts.launcher.ui.theme.GlassTextSecondary
 import com.litedirts.launcher.ui.theme.JetBrainsMonoFamily
-import com.litedirts.launcher.ui.theme.NebulaAccent
-import com.litedirts.launcher.ui.theme.NebulaAccentBright
-import com.litedirts.launcher.ui.theme.NebulaAccentContainer
-import com.litedirts.launcher.ui.theme.NebulaBorder
-import com.litedirts.launcher.ui.theme.NebulaError
-import com.litedirts.launcher.ui.theme.NebulaRail
-import com.litedirts.launcher.ui.theme.NebulaSuccess
-import com.litedirts.launcher.ui.theme.NebulaSurface
-import com.litedirts.launcher.ui.theme.NebulaSurfaceElevated
-import com.litedirts.launcher.ui.theme.NebulaTextMuted
-import com.litedirts.launcher.ui.theme.NebulaTextPrimary
-import com.litedirts.launcher.ui.theme.NebulaTextSecondary
 
 @Composable
 fun AccountsScreen(
@@ -78,6 +81,7 @@ fun AccountsScreen(
     onStartMicrosoftAuth: () -> Unit,
     onDismissDeviceAuth: () -> Unit,
     onSelectAccount: (String) -> Unit,
+    onRefreshMicrosoftAccount: (Account) -> Unit,
     onDeleteAccount: (Account) -> Unit
 ) {
     var showOfflineDialog by remember { mutableStateOf(false) }
@@ -110,20 +114,22 @@ fun AccountsScreen(
 
         if (accounts.isEmpty()) {
             LauncherPanel(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                containerColor = NebulaSurface,
-                borderColor = NebulaBorder
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                containerColor = GlassSurfaceLight,
+                borderColor = GlassHighlightBright
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Text("No Accounts Registered", style = MaterialTheme.typography.titleMedium, color = NebulaTextPrimary)
+                        Text("No Accounts Registered", style = MaterialTheme.typography.titleMedium, color = GlassTextPrimary)
                         Text(
                             text = "Sign in with Microsoft or create an offline player profile.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = NebulaTextSecondary
+                            color = GlassTextSecondary
                         )
                     }
                 }
@@ -137,9 +143,10 @@ fun AccountsScreen(
                     val isMsa = acc.type == AccountType.MICROSOFT
                     LauncherPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = if (acc.isSelected) NebulaAccentContainer.copy(alpha = 0.65f) else NebulaSurface,
-                        borderColor = if (acc.isSelected) NebulaAccent else NebulaBorder,
-                        cornerRadius = 14.dp,
+                        containerColor = if (acc.isSelected) GlassAccentSoft else GlassSurfaceLight,
+                        borderColor = if (acc.isSelected) GlassAccent else GlassHighlightBright,
+                        cornerRadius = 20.dp,
+                        elevation = if (acc.isSelected) 10.dp else 6.dp,
                         contentPadding = PaddingValues(16.dp),
                         onClick = { onSelectAccount(acc.id) }
                     ) {
@@ -156,21 +163,22 @@ fun AccountsScreen(
                                 Box(
                                     modifier = Modifier
                                         .size(44.dp)
+                                        .shadow(4.dp, CircleShape, ambientColor = GlassDropShadow.copy(0.35f))
                                         .background(
-                                            if (isMsa) NebulaAccentContainer else NebulaSurfaceElevated,
+                                            if (isMsa) {
+                                                Brush.verticalGradient(listOf(GlassAccentBright, GlassAccent))
+                                            } else {
+                                                Brush.verticalGradient(listOf(GlassHighlightBright, GlassSurfaceTint))
+                                            },
                                             CircleShape
                                         )
-                                        .border(
-                                            1.dp,
-                                            if (isMsa) NebulaAccent.copy(alpha = 0.65f) else NebulaBorder,
-                                            CircleShape
-                                        ),
+                                        .border(1.2.dp, Color.White, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = if (isMsa) Icons.Default.VerifiedUser else Icons.Default.AccountCircle,
                                         contentDescription = null,
-                                        tint = if (isMsa) NebulaAccentBright else NebulaTextSecondary,
+                                        tint = if (isMsa) Color.White else GlassAccentDeep,
                                         modifier = Modifier.size(22.dp)
                                     )
                                 }
@@ -183,22 +191,22 @@ fun AccountsScreen(
                                         Text(
                                             text = acc.username,
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = NebulaTextPrimary
+                                            color = GlassTextPrimary
                                         )
                                         Box(
                                             modifier = Modifier
                                                 .background(
-                                                    (if (isMsa) NebulaSuccess else NebulaTextMuted).copy(alpha = 0.12f),
-                                                    RoundedCornerShape(6.dp)
+                                                    (if (isMsa) GlassSuccess else GlassTextMuted).copy(alpha = 0.14f),
+                                                    CircleShape
                                                 )
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .padding(horizontal = 8.dp, vertical = 2.dp)
                                         ) {
                                             Text(
                                                 text = if (isMsa) "MICROSOFT" else "OFFLINE",
                                                 fontFamily = JetBrainsMonoFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 9.5.sp,
-                                                color = if (isMsa) NebulaSuccess else NebulaTextSecondary
+                                                color = if (isMsa) GlassSuccess else GlassTextSecondary
                                             )
                                         }
                                     }
@@ -206,7 +214,7 @@ fun AccountsScreen(
                                         text = "UUID ${acc.uuid.take(12)}...",
                                         fontFamily = JetBrainsMonoFamily,
                                         fontSize = 11.sp,
-                                        color = NebulaTextMuted
+                                        color = GlassTextMuted
                                     )
                                 }
                             }
@@ -216,16 +224,24 @@ fun AccountsScreen(
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 if (acc.isSelected) {
-                                    StatusPill(label = "ACTIVE", color = NebulaAccentBright)
+                                    StatusPill(label = "ACTIVE", color = GlassAccentDeep)
+                                }
+                                if (isMsa && !acc.refreshToken.isNullOrBlank()) {
+                                    CircularGlassButton(
+                                        icon = Icons.Default.Refresh,
+                                        contentDescription = "Refresh Session",
+                                        onClick = { onRefreshMicrosoftAccount(acc) },
+                                        size = 36.dp
+                                    )
                                 }
                                 if (accounts.size > 1) {
-                                    IconButton(onClick = { onDeleteAccount(acc) }) {
-                                        Icon(
-                                            imageVector = Icons.Default.DeleteOutline,
-                                            contentDescription = "Remove Account",
-                                            tint = NebulaError
-                                        )
-                                    }
+                                    CircularGlassButton(
+                                        icon = Icons.Default.DeleteOutline,
+                                        contentDescription = "Logout Account",
+                                        tint = GlassError,
+                                        onClick = { onDeleteAccount(acc) },
+                                        size = 36.dp
+                                    )
                                 }
                             }
                         }
@@ -237,43 +253,32 @@ fun AccountsScreen(
 
     if (showOfflineDialog) {
         var username by remember { mutableStateOf("") }
-        AlertDialog(
-            onDismissRequest = { showOfflineDialog = false },
-            containerColor = NebulaSurface,
-            titleContentColor = NebulaTextPrimary,
-            textContentColor = NebulaTextSecondary,
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("LOCAL PROFILE", style = MaterialTheme.typography.labelSmall, color = NebulaAccentBright)
-                    Text("Add Offline Account", style = MaterialTheme.typography.titleLarge)
-                }
-            },
-            text = {
+        GlassDialog(
+            eyebrow = "LOCAL PROFILE",
+            title = "Add Offline Account",
+            onDismiss = { showOfflineDialog = false },
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = "Enter a Minecraft username for local singleplayer or offline servers:",
                         style = MaterialTheme.typography.bodySmall,
-                        color = NebulaTextSecondary
+                        color = GlassTextSecondary
                     )
-                    OutlinedTextField(
+                    GlassTextField(
                         value = username,
                         onValueChange = { username = it },
-                        placeholder = { Text("PlayerName") },
-                        singleLine = true,
-                        shape = RoundedCornerShape(10.dp),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedBorderColor = NebulaAccent,
-                            unfocusedBorderColor = NebulaBorder,
-                            focusedContainerColor = NebulaRail,
-                            unfocusedContainerColor = NebulaRail,
-                            focusedTextColor = NebulaTextPrimary,
-                            unfocusedTextColor = NebulaTextPrimary
-                        ),
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Username",
+                        placeholder = "PlayerName"
                     )
                 }
             },
-            confirmButton = {
+            actions = {
+                LauncherActionButton(
+                    text = "Cancel",
+                    emphasized = false,
+                    onClick = { showOfflineDialog = false }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 LauncherActionButton(
                     text = "Add Account",
                     enabled = username.isNotBlank(),
@@ -284,28 +289,16 @@ fun AccountsScreen(
                         }
                     }
                 )
-            },
-            dismissButton = {
-                TextButton(onClick = { showOfflineDialog = false }) {
-                    Text("Cancel", color = NebulaTextSecondary)
-                }
             }
         )
     }
 
     if (deviceAuth != null) {
-        AlertDialog(
-            onDismissRequest = onDismissDeviceAuth,
-            containerColor = NebulaSurface,
-            titleContentColor = NebulaTextPrimary,
-            textContentColor = NebulaTextSecondary,
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("MICROSOFT OAUTH", style = MaterialTheme.typography.labelSmall, color = NebulaAccentBright)
-                    Text("Device Sign-In", style = MaterialTheme.typography.titleLarge)
-                }
-            },
-            text = {
+        GlassDialog(
+            eyebrow = "MICROSOFT OAUTH",
+            title = "Device Sign-In",
+            onDismiss = onDismissDeviceAuth,
+            content = {
                 Column(
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
@@ -313,16 +306,14 @@ fun AccountsScreen(
                     Text(
                         text = "Open the Microsoft verification page and enter this one-time code:",
                         style = MaterialTheme.typography.bodySmall,
-                        color = NebulaTextSecondary
+                        color = GlassTextSecondary
                     )
 
-                    Surface(
-                        shape = RoundedCornerShape(12.dp),
-                        color = NebulaAccentContainer,
-                        border = BorderStroke(1.dp, NebulaAccent)
+                    ConcaveGlassWell(
+                        cornerRadius = 18.dp,
+                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
@@ -331,19 +322,18 @@ fun AccountsScreen(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 22.sp,
-                                color = NebulaAccentBright,
+                                color = GlassAccentDeep,
                                 letterSpacing = 3.sp
                             )
-                            IconButton(onClick = {
-                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                                cm.setPrimaryClip(ClipData.newPlainText("Microsoft Device Code", deviceAuth.userCode))
-                            }) {
-                                Icon(
-                                    imageVector = Icons.Default.ContentCopy,
-                                    contentDescription = "Copy Code",
-                                    tint = NebulaTextPrimary
-                                )
-                            }
+                            CircularGlassButton(
+                                icon = Icons.Default.ContentCopy,
+                                contentDescription = "Copy Code",
+                                onClick = {
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("Microsoft Device Code", deviceAuth.userCode))
+                                },
+                                size = 36.dp
+                            )
                         }
                     }
 
@@ -362,14 +352,16 @@ fun AccountsScreen(
                     Text(
                         text = "Waiting for Xbox Live & Minecraft Services authorization...",
                         style = MaterialTheme.typography.bodySmall,
-                        color = NebulaTextMuted
+                        color = GlassTextMuted
                     )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = onDismissDeviceAuth) {
-                    Text("Cancel", color = NebulaTextSecondary)
-                }
+            actions = {
+                LauncherActionButton(
+                    text = "Cancel",
+                    emphasized = false,
+                    onClick = onDismissDeviceAuth
+                )
             }
         )
     }

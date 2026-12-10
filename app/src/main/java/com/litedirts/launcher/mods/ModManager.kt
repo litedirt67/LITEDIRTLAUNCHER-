@@ -83,19 +83,46 @@ class ModManager(
     private fun inspectModJar(file: File): Triple<String?, String?, String?> {
         return try {
             ZipFile(file).use { zip ->
-                val fabricEntry = zip.getEntry("fabric.mod.json")
-                if (fabricEntry != null) {
-                    val json = JSONObject(zip.getInputStream(fabricEntry).bufferedReader().use { it.readText() })
+                // 1. Fabric metadata
+                zip.getEntry("fabric.mod.json")?.let { entry ->
+                    val json = JSONObject(zip.getInputStream(entry).bufferedReader().use { it.readText() })
                     val name = json.optString("name").takeIf { it.isNotBlank() }
                     val version = json.optString("version").takeIf { it.isNotBlank() }
                     val desc = json.optString("description").takeIf { it.isNotBlank() }
                     return Triple(name, version, desc)
                 }
+
+                // 2. Quilt metadata
+                zip.getEntry("quilt.mod.json")?.let { entry ->
+                    val root = JSONObject(zip.getInputStream(entry).bufferedReader().use { it.readText() })
+                    val loader = root.optJSONObject("quilt_loader")
+                    val meta = loader?.optJSONObject("metadata")
+                    val name = meta?.optString("name")?.takeIf { it.isNotBlank() }
+                    val version = loader?.optString("version")?.takeIf { it.isNotBlank() }
+                    val desc = meta?.optString("description")?.takeIf { it.isNotBlank() }
+                    return Triple(name, version, desc)
+                }
+
+                // 3. Forge / NeoForge TOML metadata
+                val tomlEntry = zip.getEntry("META-INF/neoforge.mods.toml") ?: zip.getEntry("META-INF/mods.toml")
+                if (tomlEntry != null) {
+                    val text = zip.getInputStream(tomlEntry).bufferedReader().use { it.readText() }
+                    val name = extractTomlValue(text, "displayName")
+                    val version = extractTomlValue(text, "version")?.takeUnless { it.contains("file.jarVersion") }
+                    val desc = extractTomlValue(text, "description")
+                    return Triple(name, version, desc)
+                }
+
                 Triple(null, null, null)
             }
         } catch (_: Exception) {
             Triple(null, null, null)
         }
+    }
+
+    private fun extractTomlValue(toml: String, key: String): String? {
+        val regex = Regex("""^\s*$key\s*=\s*"([^"]+)"""", setOf(RegexOption.MULTILINE))
+        return regex.find(toml)?.groupValues?.getOrNull(1)?.trim()?.takeIf { it.isNotBlank() }
     }
 
     private fun resolveDisplayName(uri: Uri): String? {

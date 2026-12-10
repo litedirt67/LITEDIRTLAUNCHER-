@@ -22,7 +22,8 @@ class AssetManager(private val storage: StorageManager) {
     suspend fun downloadAssetsForVersion(
         versionJson: JSONObject,
         verifyChecksums: Boolean = true,
-        onProgress: (InstallProgress) -> Unit = {}
+        onProgress: (InstallProgress) -> Unit = {},
+        isPaused: () -> Boolean = { false }
     ): Result<Int> = withContext(Dispatchers.IO) {
         val assetIndexObj = versionJson.optJSONObject("assetIndex")
             ?: return@withContext Result.success(0)
@@ -34,7 +35,7 @@ class AssetManager(private val storage: StorageManager) {
         val indexFile = File(storage.assetIndexesDir, "$indexId.json")
         if (!indexFile.exists() || (verifyChecksums && indexSha1 != null && ApiClient.computeSha1(indexFile) != indexSha1)) {
             onProgress(InstallProgress("Asset Index", 0, 1, "$indexId.json"))
-            val indexRes = ApiClient.downloadFile(indexUrl, indexFile, indexSha1)
+            val indexRes = ApiClient.downloadFile(indexUrl, indexFile, indexSha1, isPaused = isPaused)
             if (indexRes.isFailure) {
                 return@withContext Result.failure(indexRes.exceptionOrNull() ?: Exception("Failed to download asset index"))
             }
@@ -53,7 +54,7 @@ class AssetManager(private val storage: StorageManager) {
                 (verifyChecksums && ApiClient.computeSha1(target) != spec.hash)
 
             if (needsDownload) {
-                val res = ApiClient.downloadFile(spec.downloadUrl, target, if (verifyChecksums) spec.hash else null)
+                val res = ApiClient.downloadFile(spec.downloadUrl, target, if (verifyChecksums) spec.hash else null, isPaused = isPaused)
                 if (res.isFailure) {
                     return@withContext Result.failure(res.exceptionOrNull() ?: Exception("Asset failed: ${spec.key}"))
                 }

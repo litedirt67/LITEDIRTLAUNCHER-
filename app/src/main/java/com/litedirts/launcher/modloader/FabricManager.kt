@@ -38,10 +38,11 @@ class FabricManager(
     suspend fun installFabricProfile(
         gameVersion: String,
         loaderVersion: String,
+        isPaused: () -> Boolean = { false },
         onProgress: (InstallProgress) -> Unit = {}
     ): Result<String> = withContext(Dispatchers.IO) {
         val profileUrl = "$baseUrl/$gameVersion/$loaderVersion/profile/json"
-        val profileId = "fabric-loader-$loaderVersion-$gameVersion"
+        val profileId = profileVersionId(gameVersion, loaderVersion)
         console.info("Fabric", "Fetching Fabric profile JSON from $profileUrl")
 
         val jsonRes = ApiClient.fetchJson(profileUrl)
@@ -54,12 +55,22 @@ class FabricManager(
         File(versionDir, "$profileId.json").writeText(profileJson.toString(2))
 
         console.info("Fabric", "Downloading Fabric loader and intermediary libraries...")
-        val libsRes = libraryManager.downloadLibraries(profileJson, verifyChecksums = false, onProgress = onProgress)
+        val libsRes = libraryManager.downloadLibraries(
+            versionJson = profileJson,
+            verifyChecksums = false,
+            isPaused = isPaused,
+            onProgress = onProgress
+        )
         if (libsRes.isFailure) {
             return@withContext Result.failure(libsRes.exceptionOrNull() ?: Exception("Fabric library download failed"))
         }
 
         console.info("Fabric", "Installed Fabric profile $profileId (${libsRes.getOrDefault(emptyList()).size} libraries).")
         Result.success(profileId)
+    }
+
+    companion object {
+        fun profileVersionId(gameVersion: String, loaderVersion: String): String =
+            "fabric-loader-$loaderVersion-$gameVersion"
     }
 }

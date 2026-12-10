@@ -5,9 +5,21 @@ import com.litedirts.launcher.core.model.MinecraftVersion
 import com.litedirts.launcher.core.network.ApiClient
 import com.litedirts.launcher.core.storage.StorageManager
 import com.litedirts.launcher.diagnostics.ConsoleManager
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
+
+data class VersionIntegrityReport(
+    val versionId: String,
+    val hasVersionJson: Boolean,
+    val hasClientJar: Boolean,
+    val libraryValidation: LibraryValidationResult,
+    val hasAssetIndex: Boolean
+) {
+    val isValid: Boolean
+        get() = hasVersionJson && hasClientJar && libraryValidation.isComplete && hasAssetIndex
+}
 
 class MinecraftInstaller(
     private val storage: StorageManager,
@@ -20,6 +32,7 @@ class MinecraftInstaller(
         version: MinecraftVersion,
         downloadAssets: Boolean = true,
         verifyChecksums: Boolean = true,
+        isPaused: () -> Boolean = { false },
         onProgress: (InstallProgress) -> Unit = {}
     ): Result<File> = withContext(Dispatchers.IO) {
         try {
@@ -52,7 +65,8 @@ class MinecraftInstaller(
                     val jarRes = ApiClient.downloadFile(
                         urlStr = clientUrl,
                         targetFile = clientJar,
-                        expectedSha1 = if (verifyChecksums) clientSha1 else null
+                        expectedSha1 = if (verifyChecksums) clientSha1 else null,
+                        isPaused = isPaused
                     ) { downloaded, total ->
                         if (total > 0) {
                             val pct = ((downloaded * 100) / total).toInt().coerceIn(0, 100)
@@ -67,9 +81,16 @@ class MinecraftInstaller(
                 }
             }
 
-            // 2. Download Libraries
+            // 2. Download Libraries & Extract Native Classifiers
             console.info("Installer", "Resolving and downloading Java libraries for ${version.id}...")
-            val libsRes = libraryManager.downloadLibraries(pkgJson, verifyChecksums, onProgress)
+            val nativesDir = storage.getVersionNativesDirectory(version.id)
+            val libsRes = libraryManager.downloadLibraries(
+                versionJson = pkgJson,
+                verifyChecksums = verifyChecksums,
+                extractNativesDir = nativesDir,
+                isPaused = isPaused,
+                onProgress = onProgress
+            )
             if (libsRes.isFailure) {
                 val err = libsRes.exceptionOrNull() ?: Exception("Library installation failed")
                 console.error("Installer", err.message ?: "Library installation failed")
@@ -77,10 +98,10 @@ class MinecraftInstaller(
             }
             console.info("Installer", "Verified ${libsRes.getOrDefault(emptyList()).size} libraries for ${version.id}.")
 
-            // 3. Download Assets (Optional toggle for fast validation vs full assets)
+            // 3. Download Assets
             if (downloadAssets) {
                 console.info("Installer", "Synchronizing Minecraft assets for ${version.id}...")
-                val assetsRes = assetManager.downloadAssetsForVersion(pkgJson, verifyChecksums, onProgress)
+                val assetsRes = assetManager.downloadAssetsForVersion(pkgJson, verifyChecksums, onProgress, isPaused)
                 if (assetsRes.isFailure) {
                     val err = assetsRes.exceptionOrNull() ?: Exception("Asset download failed")
                     console.error("Installer", err.message ?: "Asset download failed")
@@ -91,9 +112,37 @@ class MinecraftInstaller(
 
             console.info("Installer", "Minecraft ${version.id} installation completed.")
             Result.success(clientJar)
+        } catch (e: CancellationException) {
+            console.warn("Installer", "Installation cancelled for ${version.id}.")
+            throw e
         } catch (e: Exception) {
             console.error("Installer", "Unexpected installation error: ${e.message}")
             Result.failure(e)
         }
+    }
+
+    fun validateInstallation(versionId: String, verifyChecksums: Boolean = false): VersionIntegrityReport {
+        val json = versionManager.readLocalVersionJson(versionId)
+        val clientJar = storage.getClientJar(versionId)
+        val expectedJarSha1 = json?.optJSONObject("downloads")?.optJSONObject("client")?.optString("sha1")?.takeIf { it.isNotBlank() }
+        val jarOk = clientJar.exists() && clientJar.length() > 0 &&
+            (!verifyChecksums || expectedJarSha1 == null || ApiClient.computeSha1(clientJar).equals(expectedJarSha1, true))
+
+        val libResult = if (json != null) {
+            libraryManager.validateLibraries(json, verifyChecksums)
+        } else {
+            LibraryValidationResult(0, 0, listOf("$versionId.json"))
+        }
+
+        val assetIndexId = json?.optJSONObject("assetIndex")?.optString("id")
+        val assetIndexOk = assetIndexId.isNullOrBlank() || File(storage.assetIndexesDir, "$assetIndexId.json").exists()
+
+        return VersionIntegrityReport(
+            versionId = versionId,
+            hasVersionJson = json != null,
+            hasClientJar = jarOk,
+            libraryValidation = libResult,
+            hasAssetIndex = assetIndexOk
+        )
     }
 }

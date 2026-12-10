@@ -1,5 +1,6 @@
 package com.litedirts.launcher.diagnostics
 
+import com.litedirts.launcher.auth.MicrosoftAuth
 import com.litedirts.launcher.core.model.LaunchLogEntry
 import com.litedirts.launcher.core.model.LogLevel
 import com.litedirts.launcher.core.storage.StorageManager
@@ -18,11 +19,12 @@ class ConsoleManager(private val storage: StorageManager? = null) {
     private val timeFormat = SimpleDateFormat("HH:mm:ss", Locale.US)
 
     fun log(level: LogLevel, tag: String, message: String) {
+        val safeMessage = MicrosoftAuth.redactTokens(message)
         val entry = LaunchLogEntry(
             timestamp = System.currentTimeMillis(),
             level = level,
             tag = tag,
-            message = message
+            message = safeMessage
         )
         _logs.update { current ->
             val updated = current + entry

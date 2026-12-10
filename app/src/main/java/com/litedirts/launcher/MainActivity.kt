@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -57,8 +58,13 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -66,27 +72,33 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.litedirts.launcher.controls.AndroidInputMapper
+import com.litedirts.launcher.controls.InputDispatchEvent
 import com.litedirts.launcher.runtime.ProcessLifecycleState
 import com.litedirts.launcher.ui.LauncherTab
 import com.litedirts.launcher.ui.LauncherViewModel
+import com.litedirts.launcher.ui.components.LauncherPanel
+import com.litedirts.launcher.ui.components.LiquidGlassCanvas
 import com.litedirts.launcher.ui.screens.AccountsScreen
 import com.litedirts.launcher.ui.screens.ConsoleScreen
 import com.litedirts.launcher.ui.screens.HomeScreen
 import com.litedirts.launcher.ui.screens.ModsScreen
 import com.litedirts.launcher.ui.screens.SettingsScreen
 import com.litedirts.launcher.ui.screens.VersionsScreen
+import com.litedirts.launcher.ui.theme.GlassAccent
+import com.litedirts.launcher.ui.theme.GlassAccentBright
+import com.litedirts.launcher.ui.theme.GlassAccentDeep
+import com.litedirts.launcher.ui.theme.GlassBevelShadow
+import com.litedirts.launcher.ui.theme.GlassDropShadow
+import com.litedirts.launcher.ui.theme.GlassHighlightBright
+import com.litedirts.launcher.ui.theme.GlassSuccess
+import com.litedirts.launcher.ui.theme.GlassSurfaceLight
+import com.litedirts.launcher.ui.theme.GlassSurfaceMid
+import com.litedirts.launcher.ui.theme.GlassSurfaceTint
+import com.litedirts.launcher.ui.theme.GlassTextMuted
+import com.litedirts.launcher.ui.theme.GlassTextPrimary
+import com.litedirts.launcher.ui.theme.GlassTextSecondary
 import com.litedirts.launcher.ui.theme.LitedirtTheme
-import com.litedirts.launcher.ui.theme.NebulaAccent
-import com.litedirts.launcher.ui.theme.NebulaAccentBright
-import com.litedirts.launcher.ui.theme.NebulaAccentContainer
-import com.litedirts.launcher.ui.theme.NebulaBg
-import com.litedirts.launcher.ui.theme.NebulaBorderSubtle
-import com.litedirts.launcher.ui.theme.NebulaRail
-import com.litedirts.launcher.ui.theme.NebulaSuccess
-import com.litedirts.launcher.ui.theme.NebulaSurfaceElevated
-import com.litedirts.launcher.ui.theme.NebulaTextMuted
-import com.litedirts.launcher.ui.theme.NebulaTextPrimary
-import com.litedirts.launcher.ui.theme.NebulaTextSecondary
 import com.litedirts.launcher.ui.theme.SpaceGroteskFamily
 
 enum class LitedirtDestination(
@@ -133,7 +145,9 @@ fun LitedirtLauncherApp(viewModel: LauncherViewModel = viewModel()) {
     val javaRuntimes by viewModel.javaRuntimes.collectAsStateWithLifecycle()
     val backendStatus by viewModel.backendStatus.collectAsStateWithLifecycle()
     val lifecycleState by viewModel.lifecycleState.collectAsStateWithLifecycle()
+    val downloadTasks by viewModel.downloadTasks.collectAsStateWithLifecycle()
     val installProgress by viewModel.installProgress.collectAsStateWithLifecycle()
+    val storageBreakdown by viewModel.storageBreakdown.collectAsStateWithLifecycle()
     val statusMessage by viewModel.statusMessage.collectAsStateWithLifecycle()
     val deviceAuth by viewModel.deviceAuth.collectAsStateWithLifecycle()
     val controlLayout by viewModel.controlLayout.collectAsStateWithLifecycle()
@@ -154,133 +168,179 @@ fun LitedirtLauncherApp(viewModel: LauncherViewModel = viewModel()) {
         }
     }
 
-    BoxWithConstraints(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(NebulaBg)
-    ) {
-        val useRail = maxWidth >= 700.dp
-        val isGameRunning = lifecycleState == ProcessLifecycleState.RUNNING
+    val isGameRunning = lifecycleState == ProcessLifecycleState.RUNNING
 
-        Scaffold(
-            modifier = Modifier.fillMaxSize(),
-            containerColor = NebulaBg,
-            snackbarHost = {
-                SnackbarHost(hostState = snackbarHostState) { data ->
-                    Snackbar(
-                        snackbarData = data,
-                        containerColor = NebulaSurfaceElevated,
-                        contentColor = NebulaTextPrimary,
-                        actionColor = NebulaAccentBright,
-                        shape = RoundedCornerShape(12.dp)
+    LiquidGlassCanvas(
+        modifier = Modifier.onPreviewKeyEvent { keyEvent ->
+            if (!isGameRunning) return@onPreviewKeyEvent false
+            val glfwCode = AndroidInputMapper.mapAndroidKeyToGlfw(keyEvent.nativeKeyEvent.keyCode)
+                ?: return@onPreviewKeyEvent false
+            val isPressed = keyEvent.type == KeyEventType.KeyDown
+            if (isPressed || keyEvent.type == KeyEventType.KeyUp) {
+                viewModel.dispatchTouchControl(
+                    InputDispatchEvent(
+                        buttonId = "hw_${keyEvent.nativeKeyEvent.keyCode}",
+                        label = AndroidInputMapper.formatGlfwKeyName(glfwCode, false),
+                        keyCode = glfwCode,
+                        isMouseButton = false,
+                        isPressed = isPressed
                     )
-                }
-            },
-            bottomBar = {
-                if (!useRail) {
-                    LitedirtBottomDock(
-                        activeTab = activeTab,
-                        isGameRunning = isGameRunning,
-                        onSelectTab = { viewModel.setActiveTab(it) }
-                    )
-                }
+                )
+                true
+            } else {
+                false
             }
-        ) { innerPadding ->
-            Row(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding)
-            ) {
-                if (useRail) {
-                    LitedirtSideRail(
-                        activeTab = activeTab,
-                        isGameRunning = isGameRunning,
-                        onSelectTab = { viewModel.setActiveTab(it) }
-                    )
+        }
+    ) {
+        BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+            val useRail = maxWidth >= 700.dp
+
+            Scaffold(
+                modifier = Modifier.fillMaxSize(),
+                containerColor = Color.Transparent,
+                snackbarHost = {
+                    SnackbarHost(hostState = snackbarHostState) { data ->
+                        Snackbar(
+                            snackbarData = data,
+                            containerColor = GlassSurfaceLight,
+                            contentColor = GlassTextPrimary,
+                            actionColor = GlassAccent,
+                            shape = RoundedCornerShape(18.dp),
+                            modifier = Modifier
+                                .padding(horizontal = 12.dp)
+                                .border(1.2.dp, GlassHighlightBright, RoundedCornerShape(18.dp))
+                        )
+                    }
+                },
+                bottomBar = {
+                    if (!useRail) {
+                        LitedirtBottomDock(
+                            activeTab = activeTab,
+                            isGameRunning = isGameRunning,
+                            onSelectTab = { viewModel.setActiveTab(it) }
+                        )
+                    }
                 }
-
-                AnimatedContent(
-                    targetState = activeTab,
+            ) { innerPadding ->
+                Row(
                     modifier = Modifier
-                        .weight(1f)
-                        .fillMaxSize(),
-                    transitionSpec = {
-                        fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
-                    },
-                    label = "launcherTabTransition"
-                ) { tab ->
-                    when (tab) {
-                        LauncherTab.HOME -> HomeScreen(
-                            profiles = profiles,
-                            selectedProfile = selectedProfile,
-                            selectedAccount = selectedAccount,
-                            backendStatus = backendStatus,
-                            lifecycleState = lifecycleState,
-                            installProgress = installProgress,
-                            installedVersions = installedVersions,
-                            controlLayout = controlLayout,
-                            touchOpacity = settings.touchControlsOpacity,
-                            onSelectProfile = { viewModel.selectProfile(it) },
-                            onDeleteProfile = { viewModel.deleteProfile(it) },
-                            onLaunch = { viewModel.launchSelectedProfile() },
-                            onTerminate = { viewModel.terminateGame() },
-                            onNavigateVersions = { viewModel.setActiveTab(LauncherTab.VERSIONS) },
-                            onNavigateMods = { viewModel.setActiveTab(LauncherTab.MODS) },
-                            onNavigateAccounts = { viewModel.setActiveTab(LauncherTab.ACCOUNTS) },
-                            onNavigateSettings = { viewModel.setActiveTab(LauncherTab.SETTINGS) },
-                            onTouchInput = { viewModel.dispatchTouchControl(it) },
-                            onResetTouchLayout = { viewModel.resetTouchLayout() }
+                        .fillMaxSize()
+                        .padding(innerPadding)
+                ) {
+                    if (useRail) {
+                        LitedirtSideRail(
+                            activeTab = activeTab,
+                            isGameRunning = isGameRunning,
+                            onSelectTab = { viewModel.setActiveTab(it) }
                         )
+                    }
 
-                        LauncherTab.VERSIONS -> VersionsScreen(
-                            manifest = manifest,
-                            installedVersions = installedVersions,
-                            loaderVersions = loaderVersions,
-                            installProgress = installProgress,
-                            onInstallVersion = { viewModel.installMinecraftVersion(it) },
-                            onFetchLoaderVersions = { ver, loader -> viewModel.fetchLoaderVersions(ver, loader) },
-                            onInstallModLoader = { ver, loader, loaderVer -> viewModel.installModLoader(ver, loader, loaderVer) },
-                            onCreateProfile = { name, ver, loader, loaderVer, ram ->
-                                viewModel.createProfile(name, ver, loader, loaderVer, ram)
-                            },
-                            onRefreshManifest = { viewModel.fetchManifest() }
-                        )
+                    AnimatedContent(
+                        targetState = activeTab,
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxSize(),
+                        transitionSpec = {
+                            fadeIn(animationSpec = tween(180)) togetherWith fadeOut(animationSpec = tween(140))
+                        },
+                        label = "launcherTabTransition"
+                    ) { tab ->
+                        when (tab) {
+                            LauncherTab.HOME -> HomeScreen(
+                                profiles = profiles,
+                                selectedProfile = selectedProfile,
+                                selectedAccount = selectedAccount,
+                                backendStatus = backendStatus,
+                                lifecycleState = lifecycleState,
+                                installProgress = installProgress,
+                                installedVersions = installedVersions,
+                                controlLayout = controlLayout,
+                                touchOpacity = settings.touchControlsOpacity,
+                                onSelectProfile = { viewModel.selectProfile(it) },
+                                onUpdateProfile = { viewModel.updateProfile(it) },
+                                onDeleteProfile = { viewModel.deleteProfile(it) },
+                                onLaunch = { viewModel.launchSelectedProfile() },
+                                onTerminate = { viewModel.terminateGame() },
+                                onCancelActiveDownload = {
+                                    downloadTasks.firstOrNull()?.let { viewModel.cancelDownloadTask(it.id) }
+                                },
+                                onNavigateVersions = { viewModel.setActiveTab(LauncherTab.VERSIONS) },
+                                onNavigateMods = { viewModel.setActiveTab(LauncherTab.MODS) },
+                                onNavigateAccounts = { viewModel.setActiveTab(LauncherTab.ACCOUNTS) },
+                                onNavigateSettings = { viewModel.setActiveTab(LauncherTab.SETTINGS) },
+                                onTouchInput = { viewModel.dispatchTouchControl(it) },
+                                onMoveTouchControl = { id, x, y -> viewModel.moveTouchControl(id, x, y) },
+                                onAddOrUpdateTouchControl = { viewModel.addOrUpdateTouchControl(it) },
+                                onRemoveTouchControl = { viewModel.removeTouchControl(it) },
+                                onResetTouchLayout = { viewModel.resetTouchLayout() }
+                            )
 
-                        LauncherTab.MODS -> ModsScreen(
-                            mods = mods,
-                            shaders = shaders,
-                            resourcePacks = resourcePacks,
-                            onImportFile = { uri, type -> viewModel.importPackUri(uri, type) },
-                            onToggleItem = { viewModel.togglePack(it) },
-                            onDeleteItem = { viewModel.deletePack(it) },
-                            onRefresh = { viewModel.refreshModsAndPacks() }
-                        )
+                            LauncherTab.VERSIONS -> VersionsScreen(
+                                manifest = manifest,
+                                installedVersions = installedVersions,
+                                loaderVersions = loaderVersions,
+                                downloadTasks = downloadTasks,
+                                installProgress = installProgress,
+                                onInstallVersion = { viewModel.installMinecraftVersion(it) },
+                                onValidateVersion = { viewModel.validateInstalledVersion(it) },
+                                onDeleteVersion = { viewModel.deleteInstalledVersion(it) },
+                                onFetchLoaderVersions = { ver, loader -> viewModel.fetchLoaderVersions(ver, loader) },
+                                onInstallModLoader = { ver, loader, loaderVer -> viewModel.installModLoader(ver, loader, loaderVer) },
+                                onCreateProfile = { name, ver, loader, loaderVer, ram ->
+                                    viewModel.createProfile(name, ver, loader, loaderVer, ram)
+                                },
+                                onPauseTask = { viewModel.pauseDownloadTask(it) },
+                                onResumeTask = { viewModel.resumeDownloadTask(it) },
+                                onCancelTask = { viewModel.cancelDownloadTask(it) },
+                                onRetryTask = { viewModel.retryDownloadTask(it) },
+                                onClearFinishedTasks = { viewModel.clearFinishedDownloads() },
+                                onRefreshManifest = { viewModel.fetchManifest() }
+                            )
 
-                        LauncherTab.ACCOUNTS -> AccountsScreen(
-                            accounts = accounts,
-                            deviceAuth = deviceAuth,
-                            onAddOfflineAccount = { viewModel.addOfflineAccount(it) },
-                            onStartMicrosoftAuth = { viewModel.startMicrosoftAuth() },
-                            onDismissDeviceAuth = { viewModel.dismissMicrosoftAuth() },
-                            onSelectAccount = { viewModel.selectAccount(it) },
-                            onDeleteAccount = { viewModel.deleteAccount(it) }
-                        )
+                            LauncherTab.MODS -> ModsScreen(
+                                mods = mods,
+                                shaders = shaders,
+                                resourcePacks = resourcePacks,
+                                onImportFile = { uri, type -> viewModel.importPackUri(uri, type) },
+                                onToggleItem = { viewModel.togglePack(it) },
+                                onDeleteItem = { viewModel.deletePack(it) },
+                                onRefresh = { viewModel.refreshModsAndPacks() }
+                            )
 
-                        LauncherTab.SETTINGS -> SettingsScreen(
-                            settings = settings,
-                            javaRuntimes = javaRuntimes,
-                            backendStatus = backendStatus,
-                            isBusy = installProgress != null,
-                            onSaveSettings = { viewModel.saveSettings(it) },
-                            onDownloadRuntime = { viewModel.downloadJavaRuntime(it) }
-                        )
+                            LauncherTab.ACCOUNTS -> AccountsScreen(
+                                accounts = accounts,
+                                deviceAuth = deviceAuth,
+                                onAddOfflineAccount = { viewModel.addOfflineAccount(it) },
+                                onStartMicrosoftAuth = { viewModel.startMicrosoftAuth() },
+                                onDismissDeviceAuth = { viewModel.dismissMicrosoftAuth() },
+                                onSelectAccount = { viewModel.selectAccount(it) },
+                                onRefreshMicrosoftAccount = { viewModel.refreshMicrosoftAccount(it) },
+                                onDeleteAccount = { viewModel.deleteAccount(it) }
+                            )
 
-                        LauncherTab.CONSOLE -> ConsoleScreen(
-                            logs = logs,
-                            crashReports = crashReports,
-                            onClearLogs = { viewModel.clearLogs() },
-                            onRefreshCrashes = { viewModel.refreshCrashReports() }
-                        )
+                            LauncherTab.SETTINGS -> SettingsScreen(
+                                settings = settings,
+                                javaRuntimes = javaRuntimes,
+                                backendStatus = backendStatus,
+                                storageBreakdown = storageBreakdown,
+                                isBusy = installProgress != null,
+                                onSaveSettings = { viewModel.saveSettings(it) },
+                                onDownloadRuntime = { viewModel.downloadJavaRuntime(it) },
+                                onImportRuntimeArchive = { uri, major -> viewModel.importJavaRuntimeArchive(uri, major) },
+                                onDeleteRuntime = { viewModel.deleteJavaRuntime(it) },
+                                onPruneTempFiles = { viewModel.pruneTempFiles() },
+                                onClearAllLogs = { viewModel.clearAllLogsAndCrashes() },
+                                onRefreshStorage = { viewModel.refreshStorageBreakdown() }
+                            )
+
+                            LauncherTab.CONSOLE -> ConsoleScreen(
+                                logs = logs,
+                                crashReports = crashReports,
+                                onClearLogs = { viewModel.clearLogs() },
+                                onRefreshCrashes = { viewModel.refreshCrashReports() },
+                                onExportDiagnostics = { cb -> viewModel.exportDiagnosticBundle(cb) }
+                            )
+                        }
                     }
                 }
             }
@@ -294,43 +354,53 @@ private fun LitedirtSideRail(
     isGameRunning: Boolean,
     onSelectTab: (LauncherTab) -> Unit
 ) {
-    Row(modifier = Modifier.fillMaxHeight()) {
+    LauncherPanel(
+        modifier = Modifier
+            .statusBarsPadding()
+            .navigationBarsPadding()
+            .padding(start = 12.dp, top = 12.dp, bottom = 12.dp)
+            .width(82.dp)
+            .fillMaxHeight(),
+        containerColor = GlassSurfaceLight,
+        borderColor = GlassHighlightBright,
+        cornerRadius = 26.dp,
+        elevation = 12.dp,
+        contentPadding = PaddingValues(vertical = 14.dp, horizontal = 8.dp)
+    ) {
         Column(
-            modifier = Modifier
-                .width(78.dp)
-                .fillMaxHeight()
-                .background(NebulaRail)
-                .statusBarsPadding()
-                .navigationBarsPadding()
-                .padding(vertical = 14.dp, horizontal = 8.dp),
+            modifier = Modifier.fillMaxSize(),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            // Minimal Launcher Brand Emblem
             Box(
                 modifier = Modifier
-                    .size(40.dp)
-                    .background(NebulaAccentContainer, RoundedCornerShape(11.dp))
-                    .border(1.dp, NebulaAccent.copy(alpha = 0.55f), RoundedCornerShape(11.dp)),
+                    .size(44.dp)
+                    .shadow(6.dp, CircleShape, ambientColor = GlassAccent.copy(0.35f))
+                    .background(
+                        Brush.verticalGradient(listOf(GlassAccentBright, GlassAccentDeep)),
+                        CircleShape
+                    )
+                    .border(1.3.dp, Color.White.copy(0.85f), CircleShape),
                 contentAlignment = Alignment.Center
             ) {
                 Icon(
                     imageVector = Icons.Default.Layers,
                     contentDescription = null,
-                    tint = NebulaAccentBright,
-                    modifier = Modifier.size(20.dp)
+                    tint = Color.White,
+                    modifier = Modifier.size(21.dp)
                 )
             }
-            Spacer(modifier = Modifier.height(6.dp))
+            Spacer(modifier = Modifier.height(4.dp))
 
             LitedirtDestination.entries.forEach { dest ->
                 val selected = activeTab == dest.tab
-                val bgColor by animateColorAsState(
-                    targetValue = if (selected) NebulaAccentContainer else Color.Transparent,
-                    label = "railItemBg"
-                )
+                val bgBrush = if (selected) {
+                    Brush.verticalGradient(listOf(GlassHighlightBright.copy(0.95f), GlassSurfaceMid.copy(0.85f)))
+                } else {
+                    Brush.verticalGradient(listOf(Color.Transparent, Color.Transparent))
+                }
                 val fgColor by animateColorAsState(
-                    targetValue = if (selected) NebulaAccentBright else NebulaTextSecondary,
+                    targetValue = if (selected) GlassAccentDeep else GlassTextSecondary,
                     label = "railItemFg"
                 )
                 val labelText = stringResource(dest.labelRes)
@@ -339,58 +409,58 @@ private fun LitedirtSideRail(
                     else -> labelText
                 }
 
-                Box(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(bgColor, RoundedCornerShape(11.dp))
                         .then(
-                            if (selected) Modifier.border(1.dp, NebulaAccent.copy(alpha = 0.4f), RoundedCornerShape(11.dp))
-                            else Modifier
+                            if (selected) {
+                                Modifier.shadow(6.dp, RoundedCornerShape(16.dp), ambientColor = GlassDropShadow.copy(0.35f))
+                            } else Modifier
+                        )
+                        .clip(RoundedCornerShape(16.dp))
+                        .background(bgBrush, RoundedCornerShape(16.dp))
+                        .then(
+                            if (selected) {
+                                Modifier.border(
+                                    1.2.dp,
+                                    Brush.linearGradient(listOf(Color.White, GlassBevelShadow.copy(0.45f))),
+                                    RoundedCornerShape(16.dp)
+                                )
+                            } else Modifier
                         )
                         .clickable { onSelectTab(dest.tab) }
-                        .padding(vertical = 8.dp, horizontal = 4.dp),
-                    contentAlignment = Alignment.Center
+                        .padding(vertical = 9.dp, horizontal = 4.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
-                    Column(
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Box {
-                            Icon(
-                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                                contentDescription = labelText,
-                                tint = fgColor,
-                                modifier = Modifier.size(20.dp)
-                            )
-                            if (dest == LitedirtDestination.CONSOLE && isGameRunning) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .background(NebulaSuccess, CircleShape)
-                                        .align(Alignment.TopEnd)
-                                )
-                            }
-                        }
-                        Text(
-                            text = shortLabel,
-                            fontFamily = SpaceGroteskFamily,
-                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                            fontSize = 10.sp,
-                            color = fgColor,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                    Box {
+                        Icon(
+                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                            contentDescription = labelText,
+                            tint = fgColor,
+                            modifier = Modifier.size(20.dp)
                         )
+                        if (dest == LitedirtDestination.CONSOLE && isGameRunning) {
+                            Box(
+                                modifier = Modifier
+                                    .size(7.dp)
+                                    .background(GlassSuccess, CircleShape)
+                                    .align(Alignment.TopEnd)
+                            )
+                        }
                     }
+                    Text(
+                        text = shortLabel,
+                        fontFamily = SpaceGroteskFamily,
+                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                        fontSize = 10.sp,
+                        color = fgColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
             }
         }
-        Box(
-            modifier = Modifier
-                .width(1.dp)
-                .fillMaxHeight()
-                .background(NebulaBorderSubtle)
-        )
     }
 }
 
@@ -400,81 +470,88 @@ private fun LitedirtBottomDock(
     isGameRunning: Boolean,
     onSelectTab: (LauncherTab) -> Unit
 ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
-            .background(NebulaRail)
+            .navigationBarsPadding()
+            .padding(horizontal = 12.dp, vertical = 8.dp)
     ) {
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(1.dp)
-                .background(NebulaBorderSubtle)
-        )
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .navigationBarsPadding()
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically
+        LauncherPanel(
+            modifier = Modifier.fillMaxWidth(),
+            containerColor = GlassSurfaceLight,
+            borderColor = GlassHighlightBright,
+            cornerRadius = 999.dp,
+            elevation = 14.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp)
         ) {
-            LitedirtDestination.entries.forEach { dest ->
-                val selected = activeTab == dest.tab
-                val bgColor by animateColorAsState(
-                    targetValue = if (selected) NebulaAccentContainer else Color.Transparent,
-                    label = "dockItemBg"
-                )
-                val fgColor by animateColorAsState(
-                    targetValue = if (selected) NebulaAccentBright else NebulaTextMuted,
-                    label = "dockItemFg"
-                )
-                val fullLabel = stringResource(dest.labelRes)
-                val compactLabel = when (dest) {
-                    LitedirtDestination.MODS -> "Mods"
-                    LitedirtDestination.ACCOUNTS -> "Account"
-                    else -> fullLabel
-                }
-
-                Column(
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(bgColor, RoundedCornerShape(10.dp))
-                        .then(
-                            if (selected) Modifier.border(1.dp, NebulaAccent.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                            else Modifier
-                        )
-                        .clickable { onSelectTab(dest.tab) }
-                        .padding(vertical = 7.dp, horizontal = 2.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Box {
-                        Icon(
-                            imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
-                            contentDescription = fullLabel,
-                            tint = fgColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        if (dest == LitedirtDestination.CONSOLE && isGameRunning) {
-                            Box(
-                                modifier = Modifier
-                                    .size(7.dp)
-                                    .background(NebulaSuccess, CircleShape)
-                                    .align(Alignment.TopEnd)
-                            )
-                        }
-                    }
-                    Text(
-                        text = compactLabel,
-                        fontFamily = SpaceGroteskFamily,
-                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                        fontSize = 9.5.sp,
-                        color = if (selected) NebulaTextPrimary else fgColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                LitedirtDestination.entries.forEach { dest ->
+                    val selected = activeTab == dest.tab
+                    val fgColor by animateColorAsState(
+                        targetValue = if (selected) GlassAccentDeep else GlassTextMuted,
+                        label = "dockItemFg"
                     )
+                    val fullLabel = stringResource(dest.labelRes)
+                    val compactLabel = when (dest) {
+                        LitedirtDestination.MODS -> "Mods"
+                        LitedirtDestination.ACCOUNTS -> "Account"
+                        else -> fullLabel
+                    }
+
+                    Column(
+                        modifier = Modifier
+                            .weight(1f)
+                            .then(
+                                if (selected) {
+                                    Modifier.shadow(5.dp, CircleShape, ambientColor = GlassDropShadow.copy(0.35f))
+                                } else Modifier
+                            )
+                            .clip(CircleShape)
+                            .then(
+                                if (selected) {
+                                    Modifier
+                                        .background(
+                                            Brush.verticalGradient(listOf(GlassHighlightBright, GlassSurfaceTint.copy(0.7f))),
+                                            CircleShape
+                                        )
+                                        .border(1.dp, Color.White, CircleShape)
+                                } else Modifier
+                            )
+                            .clickable { onSelectTab(dest.tab) }
+                            .padding(vertical = 7.dp, horizontal = 2.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        Box {
+                            Icon(
+                                imageVector = if (selected) dest.selectedIcon else dest.unselectedIcon,
+                                contentDescription = fullLabel,
+                                tint = fgColor,
+                                modifier = Modifier.size(19.dp)
+                            )
+                            if (dest == LitedirtDestination.CONSOLE && isGameRunning) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(7.dp)
+                                        .background(GlassSuccess, CircleShape)
+                                        .align(Alignment.TopEnd)
+                                )
+                            }
+                        }
+                        Text(
+                            text = compactLabel,
+                            fontFamily = SpaceGroteskFamily,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            fontSize = 9.5.sp,
+                            color = if (selected) GlassTextPrimary else fgColor,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

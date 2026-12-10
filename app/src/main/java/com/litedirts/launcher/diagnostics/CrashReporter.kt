@@ -1,8 +1,11 @@
 package com.litedirts.launcher.diagnostics
 
 import android.os.Build
+import com.litedirts.launcher.auth.MicrosoftAuth
 import com.litedirts.launcher.core.model.GameProfile
 import com.litedirts.launcher.core.storage.StorageManager
+import com.litedirts.launcher.runtime.JavaRuntimeInfo
+import com.litedirts.launcher.runtime.NativeBackendStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -50,7 +53,7 @@ class CrashReporter(private val storage: StorageManager) {
         val content = buildString {
             appendLine("---- Litedirt Launcher Crash Report ----")
             appendLine("Time: $stamp")
-            appendLine("Description: $reason")
+            appendLine("Description: ${MicrosoftAuth.redactTokens(reason)}")
             appendLine("Exit Code: $exitCode")
             appendLine()
             appendLine("-- Profile Details --")
@@ -66,7 +69,7 @@ class CrashReporter(private val storage: StorageManager) {
             appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
             appendLine()
             appendLine("-- Recent Console Output --")
-            appendLine(recentLogs.ifBlank { "(no console output captured)" })
+            appendLine(MicrosoftAuth.redactTokens(recentLogs).ifBlank { "(no console output captured)" })
         }
 
         reportFile.writeText(content)
@@ -76,5 +79,46 @@ class CrashReporter(private val storage: StorageManager) {
             summary = reason,
             fullContent = content
         )
+    }
+
+    suspend fun exportDiagnosticBundle(
+        profile: GameProfile?,
+        backendStatus: NativeBackendStatus?,
+        javaRuntimes: List<JavaRuntimeInfo>,
+        consoleLogs: String
+    ): File = withContext(Dispatchers.IO) {
+        val stamp = SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())
+        val outFile = File(storage.logsDir, "litedirt-diagnostics-$stamp.txt")
+        outFile.parentFile?.mkdirs()
+
+        val report = buildString {
+            appendLine("=== Litedirt Launcher Diagnostic Bundle (@litedirts) ===")
+            appendLine("Generated: $stamp")
+            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (SDK ${Build.VERSION.SDK_INT})")
+            appendLine("ABIs: ${Build.SUPPORTED_ABIS.joinToString(", ")}")
+            appendLine()
+            appendLine("-- Active Profile --")
+            appendLine("Name: ${profile?.name ?: "None"}")
+            appendLine("Minecraft: ${profile?.minecraftVersion ?: "N/A"}")
+            appendLine("Loader: ${profile?.modLoader?.displayName ?: "Vanilla"} ${profile?.modLoaderVersion ?: ""}")
+            appendLine()
+            appendLine("-- Java Runtimes --")
+            javaRuntimes.forEach { rt ->
+                appendLine("Java ${rt.majorVersion}: installed=${rt.isInstalled}, executable=${rt.isExecutable}, path=${rt.javaBinary.absolutePath}")
+            }
+            appendLine()
+            appendLine("-- Native Backend Checks --")
+            if (backendStatus != null) {
+                backendStatus.checks.forEach { chk ->
+                    appendLine("${chk.libraryName}: present=${chk.isPresent}, required=${chk.isRequired}, path=${chk.foundPath ?: "missing"}")
+                }
+            }
+            appendLine()
+            appendLine("-- Console Output (Tokens Redacted) --")
+            appendLine(MicrosoftAuth.redactTokens(consoleLogs).ifBlank { "(empty)" })
+        }
+
+        outFile.writeText(report)
+        outFile
     }
 }

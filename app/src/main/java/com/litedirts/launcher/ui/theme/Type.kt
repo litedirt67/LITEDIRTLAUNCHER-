@@ -39,8 +39,8 @@ val LitedirtTypography = Typography(
     headlineMedium = TextStyle(
         fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
-        fontSize = 24.sp,
-        lineHeight = 28.sp,
+        fontSize = 23.sp,
+        lineHeight = 27.sp,
         letterSpacing = (-0.4).sp
     ),
     headlineSmall = TextStyle(
@@ -71,7 +71,7 @@ val LitedirtTypography = Typography(
     ),
     bodyMedium = TextStyle(
         fontFamily = PlusJakartaFamily,
-        fontWeight = FontWeight.Normal,
+        fontWeight = FontWeight.Medium,
         fontSize = 13.5.sp,
         lineHeight = 19.sp
     ),
@@ -83,7 +83,7 @@ val LitedirtTypography = Typography(
     ),
     labelLarge = TextStyle(
         fontFamily = PlusJakartaFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontWeight = FontWeight.Bold,
         fontSize = 13.sp,
         letterSpacing = 0.2.sp
     ),
@@ -91,12 +91,12 @@ val LitedirtTypography = Typography(
         fontFamily = PlusJakartaFamily,
         fontWeight = FontWeight.SemiBold,
         fontSize = 12.sp,
-        letterSpacing = 0.2.sp
+        letterSpacing = 0.15.sp
     ),
     labelSmall = TextStyle(
         fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 10.5.sp,
-        letterSpacing = 0.9.sp
+        letterSpacing = 1.0.sp
     )
 )

@@ -3,6 +3,18 @@ package com.litedirts.launcher.core.storage
 import android.content.Context
 import java.io.File
 
+data class StorageBreakdown(
+    val versionsBytes: Long,
+    val librariesBytes: Long,
+    val assetsBytes: Long,
+    val runtimesBytes: Long,
+    val modsAndPacksBytes: Long,
+    val logsAndCrashesBytes: Long
+) {
+    val totalBytes: Long
+        get() = versionsBytes + librariesBytes + assetsBytes + runtimesBytes + modsAndPacksBytes + logsAndCrashesBytes
+}
+
 class StorageManager(private val context: Context) {
 
     val defaultRootDir: File = File(context.filesDir, ".minecraft").apply { mkdirs() }
@@ -37,4 +49,42 @@ class StorageManager(private val context: Context) {
     fun getClientJar(versionId: String): File = File(getVersionDirectory(versionId), "$versionId.jar")
     fun getVersionJson(versionId: String): File = File(getVersionDirectory(versionId), "$versionId.json")
     fun getLatestLog(): File = File(logsDir, "latest.log")
+
+    fun computeStorageBreakdown(gameDir: File = defaultRootDir): StorageBreakdown {
+        return StorageBreakdown(
+            versionsBytes = directorySize(versionsDir),
+            librariesBytes = directorySize(librariesDir),
+            assetsBytes = directorySize(assetsDir),
+            runtimesBytes = directorySize(runtimesDir),
+            modsAndPacksBytes = directorySize(getModsDirectory(gameDir)) +
+                directorySize(getShaderpacksDirectory(gameDir)) +
+                directorySize(getResourcepacksDirectory(gameDir)),
+            logsAndCrashesBytes = directorySize(logsDir) + directorySize(getCrashReportsDirectory(gameDir))
+        )
+    }
+
+    fun deleteInstalledVersion(versionId: String): Boolean {
+        val dir = File(versionsDir, versionId)
+        return if (dir.exists()) dir.deleteRecursively() else false
+    }
+
+    fun pruneTempPartFiles(): Int {
+        var count = 0
+        listOf(defaultRootDir, runtimesDir).forEach { root ->
+            root.walkTopDown().filter { it.isFile && it.name.endsWith(".part") }.forEach {
+                if (it.delete()) count++
+            }
+        }
+        return count
+    }
+
+    fun clearLogsAndCrashReports(gameDir: File = defaultRootDir) {
+        logsDir.listFiles()?.forEach { it.deleteRecursively() }
+        getCrashReportsDirectory(gameDir).listFiles()?.forEach { it.deleteRecursively() }
+    }
+
+    private fun directorySize(dir: File): Long {
+        if (!dir.exists()) return 0L
+        return dir.walkTopDown().filter { it.isFile }.sumOf { it.length() }
+    }
 }

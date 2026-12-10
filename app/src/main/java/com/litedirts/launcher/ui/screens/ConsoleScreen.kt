@@ -3,6 +3,7 @@ package com.litedirts.launcher.ui.screens
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -24,13 +25,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DeleteSweep
+import androidx.compose.material.icons.filled.IosShare
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -39,31 +38,38 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.FileProvider
 import com.litedirts.launcher.core.model.LaunchLogEntry
 import com.litedirts.launcher.core.model.LogLevel
 import com.litedirts.launcher.diagnostics.CrashReportSummary
+import com.litedirts.launcher.ui.components.CircularGlassButton
+import com.litedirts.launcher.ui.components.ConcaveGlassWell
+import com.litedirts.launcher.ui.components.GlassDialog
 import com.litedirts.launcher.ui.components.LauncherActionButton
 import com.litedirts.launcher.ui.components.LauncherChipBadge
 import com.litedirts.launcher.ui.components.LauncherPageHeader
 import com.litedirts.launcher.ui.components.LauncherPanel
 import com.litedirts.launcher.ui.components.LauncherSegmentedSwitch
+import com.litedirts.launcher.ui.theme.GlassAccentBright
+import com.litedirts.launcher.ui.theme.GlassBevelShadow
+import com.litedirts.launcher.ui.theme.GlassError
+import com.litedirts.launcher.ui.theme.GlassHighlightBright
+import com.litedirts.launcher.ui.theme.GlassSuccess
+import com.litedirts.launcher.ui.theme.GlassSurfaceLight
+import com.litedirts.launcher.ui.theme.GlassTerminalBg
+import com.litedirts.launcher.ui.theme.GlassTerminalBorder
+import com.litedirts.launcher.ui.theme.GlassTextMuted
+import com.litedirts.launcher.ui.theme.GlassTextPrimary
+import com.litedirts.launcher.ui.theme.GlassTextSecondary
+import com.litedirts.launcher.ui.theme.GlassWarning
 import com.litedirts.launcher.ui.theme.JetBrainsMonoFamily
-import com.litedirts.launcher.ui.theme.NebulaAccentBright
-import com.litedirts.launcher.ui.theme.NebulaBg
-import com.litedirts.launcher.ui.theme.NebulaBorder
-import com.litedirts.launcher.ui.theme.NebulaBorderSubtle
-import com.litedirts.launcher.ui.theme.NebulaError
-import com.litedirts.launcher.ui.theme.NebulaRail
-import com.litedirts.launcher.ui.theme.NebulaSuccess
-import com.litedirts.launcher.ui.theme.NebulaSurface
-import com.litedirts.launcher.ui.theme.NebulaTextMuted
-import com.litedirts.launcher.ui.theme.NebulaTextPrimary
-import com.litedirts.launcher.ui.theme.NebulaTextSecondary
-import com.litedirts.launcher.ui.theme.NebulaWarning
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -73,7 +79,8 @@ fun ConsoleScreen(
     logs: List<LaunchLogEntry>,
     crashReports: List<CrashReportSummary>,
     onClearLogs: () -> Unit,
-    onRefreshCrashes: () -> Unit
+    onRefreshCrashes: () -> Unit,
+    onExportDiagnostics: ((File) -> Unit) -> Unit
 ) {
     val context = LocalContext.current
     var activeSubTab by remember { mutableIntStateOf(0) }
@@ -96,43 +103,43 @@ fun ConsoleScreen(
             title = "Diagnostics & Console",
             subtitle = "${logs.size} log entries • ${crashReports.size} crash reports"
         ) {
-            Box(
-                modifier = Modifier
-                    .background(NebulaSurface, RoundedCornerShape(10.dp))
-                    .border(1.dp, NebulaBorder, RoundedCornerShape(10.dp))
-            ) {
-                IconButton(
-                    onClick = {
-                        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                        val text = logs.joinToString("\n") {
-                            "[${timeFormat.format(Date(it.timestamp))}] [${it.level}] [${it.tag}] ${it.message}"
+            CircularGlassButton(
+                icon = Icons.Default.IosShare,
+                contentDescription = "Export Diagnostic Bundle",
+                onClick = {
+                    onExportDiagnostics { exportedFile ->
+                        runCatching {
+                            val uri = FileProvider.getUriForFile(
+                                context,
+                                "${context.packageName}.fileprovider",
+                                exportedFile
+                            )
+                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                type = "text/plain"
+                                putExtra(Intent.EXTRA_STREAM, uri)
+                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                            }
+                            context.startActivity(Intent.createChooser(shareIntent, "Export Litedirt Diagnostics"))
                         }
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Litedirt Console", text))
-                    },
-                    modifier = Modifier.size(38.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.ContentCopy,
-                        contentDescription = "Copy Logs",
-                        tint = NebulaTextSecondary,
-                        modifier = Modifier.size(17.dp)
-                    )
+                    }
                 }
-            }
-            Box(
-                modifier = Modifier
-                    .background(NebulaSurface, RoundedCornerShape(10.dp))
-                    .border(1.dp, NebulaBorder, RoundedCornerShape(10.dp))
-            ) {
-                IconButton(onClick = onClearLogs, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.DeleteSweep,
-                        contentDescription = "Clear Logs",
-                        tint = NebulaTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
+            )
+            CircularGlassButton(
+                icon = Icons.Default.ContentCopy,
+                contentDescription = "Copy Logs",
+                onClick = {
+                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    val text = logs.joinToString("\n") {
+                        "[${timeFormat.format(Date(it.timestamp))}] [${it.level}] [${it.tag}] ${it.message}"
+                    }
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Litedirt Console", text))
                 }
-            }
+            )
+            CircularGlassButton(
+                icon = Icons.Default.DeleteSweep,
+                contentDescription = "Clear Logs",
+                onClick = onClearLogs
+            )
         }
 
         LauncherSegmentedSwitch(
@@ -155,12 +162,17 @@ fun ConsoleScreen(
                 LauncherChipBadge(label = "Error", selected = selectedFilter == LogLevel.ERROR, onClick = { selectedFilter = LogLevel.ERROR })
             }
 
+            // Concave dark-slate glass terminal well with silver-bevel outer rim for optimal monospace contrast
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .fillMaxWidth()
-                    .background(NebulaBg, RoundedCornerShape(13.dp))
-                    .border(1.dp, NebulaBorder, RoundedCornerShape(13.dp))
+                    .background(GlassTerminalBg, RoundedCornerShape(20.dp))
+                    .border(
+                        1.4.dp,
+                        Brush.linearGradient(listOf(GlassBevelShadow.copy(0.6f), GlassTerminalBorder, GlassHighlightBright.copy(0.55f))),
+                        RoundedCornerShape(20.dp)
+                    )
             ) {
                 if (filteredLogs.isEmpty()) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -168,22 +180,22 @@ fun ConsoleScreen(
                             text = "No console output recorded yet.",
                             fontFamily = JetBrainsMonoFamily,
                             fontSize = 12.sp,
-                            color = NebulaTextMuted
+                            color = Color(0xFF93A5BD)
                         )
                     }
                 } else {
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(12.dp),
+                            .padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         items(filteredLogs) { entry ->
                             val color = when (entry.level) {
-                                LogLevel.INFO -> NebulaSuccess
-                                LogLevel.WARN -> NebulaWarning
-                                LogLevel.ERROR, LogLevel.FATAL -> NebulaError
-                                LogLevel.DEBUG -> NebulaAccentBright
+                                LogLevel.INFO -> Color(0xFF5EEAD4)
+                                LogLevel.WARN -> Color(0xFFFBBF24)
+                                LogLevel.ERROR, LogLevel.FATAL -> Color(0xFFF87171)
+                                LogLevel.DEBUG -> Color(0xFF7DD3FC)
                             }
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -191,13 +203,13 @@ fun ConsoleScreen(
                             ) {
                                 Text(
                                     text = timeFormat.format(Date(entry.timestamp)),
-                                    color = NebulaTextMuted,
+                                    color = Color(0xFF8193AB),
                                     fontSize = 11.sp,
                                     fontFamily = JetBrainsMonoFamily
                                 )
                                 Text(
                                     text = "[${entry.tag}]",
-                                    color = NebulaAccentBright,
+                                    color = GlassAccentBright,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = JetBrainsMonoFamily
@@ -216,9 +228,11 @@ fun ConsoleScreen(
         } else {
             if (crashReports.isEmpty()) {
                 LauncherPanel(
-                    modifier = Modifier.weight(1f).fillMaxWidth(),
-                    containerColor = NebulaSurface,
-                    borderColor = NebulaBorderSubtle
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxWidth(),
+                    containerColor = GlassSurfaceLight,
+                    borderColor = GlassHighlightBright
                 ) {
                     Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                         Column(
@@ -228,13 +242,13 @@ fun ConsoleScreen(
                             Icon(
                                 imageVector = Icons.Default.BugReport,
                                 contentDescription = null,
-                                tint = NebulaTextMuted,
+                                tint = GlassTextMuted,
                                 modifier = Modifier.size(34.dp)
                             )
                             Text(
                                 text = "No crash reports in .minecraft/crash-reports/",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = NebulaTextSecondary
+                                color = GlassTextSecondary
                             )
                             LauncherActionButton(
                                 text = "Refresh",
@@ -248,14 +262,14 @@ fun ConsoleScreen(
             } else {
                 LazyColumn(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(crashReports, key = { it.fileName }) { report ->
                         LauncherPanel(
                             modifier = Modifier.fillMaxWidth(),
-                            containerColor = NebulaSurface,
-                            borderColor = NebulaError.copy(alpha = 0.4f),
-                            cornerRadius = 13.dp,
+                            containerColor = GlassSurfaceLight,
+                            borderColor = GlassError.copy(alpha = 0.55f),
+                            cornerRadius = 18.dp,
                             contentPadding = PaddingValues(14.dp),
                             onClick = { selectedCrash = report }
                         ) {
@@ -264,12 +278,12 @@ fun ConsoleScreen(
                                 fontFamily = JetBrainsMonoFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 13.sp,
-                                color = NebulaError
+                                color = GlassError
                             )
                             Text(
                                 text = report.summary,
                                 style = MaterialTheme.typography.bodySmall,
-                                color = NebulaTextSecondary
+                                color = GlassTextSecondary
                             )
                         }
                     }
@@ -280,39 +294,33 @@ fun ConsoleScreen(
 
     if (selectedCrash != null) {
         val crash = selectedCrash!!
-        AlertDialog(
-            onDismissRequest = { selectedCrash = null },
-            containerColor = NebulaSurface,
-            titleContentColor = NebulaTextPrimary,
-            textContentColor = NebulaTextSecondary,
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("CRASH LOG", style = MaterialTheme.typography.labelSmall, color = NebulaError)
-                    Text(crash.fileName, style = MaterialTheme.typography.titleMedium)
-                }
-            },
-            text = {
-                Box(
+        GlassDialog(
+            eyebrow = "CRASH LOG",
+            eyebrowColor = GlassError,
+            title = crash.fileName,
+            onDismiss = { selectedCrash = null },
+            content = {
+                ConcaveGlassWell(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 360.dp)
-                        .background(NebulaRail, RoundedCornerShape(10.dp))
-                        .border(1.dp, NebulaBorderSubtle, RoundedCornerShape(10.dp))
-                        .padding(10.dp)
+                        .heightIn(max = 360.dp),
+                    cornerRadius = 14.dp,
+                    contentPadding = PaddingValues(12.dp)
                 ) {
                     Text(
                         text = crash.fullContent,
                         fontFamily = JetBrainsMonoFamily,
                         fontSize = 11.sp,
-                        color = NebulaTextPrimary,
+                        color = GlassTextPrimary,
                         modifier = Modifier.verticalScroll(rememberScrollState())
                     )
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { selectedCrash = null }) {
-                    Text("Close", color = NebulaTextPrimary)
-                }
+            actions = {
+                LauncherActionButton(
+                    text = "Close",
+                    onClick = { selectedCrash = null }
+                )
             }
         )
     }

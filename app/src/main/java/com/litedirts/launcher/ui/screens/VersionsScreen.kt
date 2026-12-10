@@ -1,7 +1,6 @@
 package com.litedirts.launcher.ui.screens
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -15,29 +14,27 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DeleteOutline
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.filled.Verified
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -46,7 +43,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.litedirts.launcher.core.model.InstallProgress
@@ -54,40 +53,54 @@ import com.litedirts.launcher.core.model.MinecraftVersion
 import com.litedirts.launcher.core.model.ModLoaderType
 import com.litedirts.launcher.core.model.ModLoaderVersion
 import com.litedirts.launcher.core.model.VersionManifest
+import com.litedirts.launcher.core.storage.DownloadTask
+import com.litedirts.launcher.core.storage.DownloadTaskStatus
+import com.litedirts.launcher.ui.components.CircularGlassButton
+import com.litedirts.launcher.ui.components.ConcaveGlassWell
+import com.litedirts.launcher.ui.components.GlassDialog
+import com.litedirts.launcher.ui.components.GlassTextField
 import com.litedirts.launcher.ui.components.LauncherActionButton
 import com.litedirts.launcher.ui.components.LauncherChipBadge
 import com.litedirts.launcher.ui.components.LauncherPageHeader
 import com.litedirts.launcher.ui.components.LauncherPanel
 import com.litedirts.launcher.ui.components.LauncherProgressBanner
 import com.litedirts.launcher.ui.components.LauncherSearchField
+import com.litedirts.launcher.ui.components.LauncherSectionTitle
 import com.litedirts.launcher.ui.components.LauncherSegmentedSwitch
 import com.litedirts.launcher.ui.components.StatusPill
+import com.litedirts.launcher.ui.theme.GlassAccent
+import com.litedirts.launcher.ui.theme.GlassAccentDeep
+import com.litedirts.launcher.ui.theme.GlassError
+import com.litedirts.launcher.ui.theme.GlassHighlightBright
+import com.litedirts.launcher.ui.theme.GlassInfo
+import com.litedirts.launcher.ui.theme.GlassRecessedTint
+import com.litedirts.launcher.ui.theme.GlassSuccess
+import com.litedirts.launcher.ui.theme.GlassSurfaceLight
+import com.litedirts.launcher.ui.theme.GlassSurfaceMid
+import com.litedirts.launcher.ui.theme.GlassTextMuted
+import com.litedirts.launcher.ui.theme.GlassTextPrimary
+import com.litedirts.launcher.ui.theme.GlassTextSecondary
+import com.litedirts.launcher.ui.theme.GlassWarning
 import com.litedirts.launcher.ui.theme.JetBrainsMonoFamily
-import com.litedirts.launcher.ui.theme.NebulaAccent
-import com.litedirts.launcher.ui.theme.NebulaAccentBright
-import com.litedirts.launcher.ui.theme.NebulaAccentContainer
-import com.litedirts.launcher.ui.theme.NebulaBorder
-import com.litedirts.launcher.ui.theme.NebulaBorderSubtle
-import com.litedirts.launcher.ui.theme.NebulaInfo
-import com.litedirts.launcher.ui.theme.NebulaRail
-import com.litedirts.launcher.ui.theme.NebulaSuccess
-import com.litedirts.launcher.ui.theme.NebulaSurface
-import com.litedirts.launcher.ui.theme.NebulaSurfaceElevated
-import com.litedirts.launcher.ui.theme.NebulaTextMuted
-import com.litedirts.launcher.ui.theme.NebulaTextPrimary
-import com.litedirts.launcher.ui.theme.NebulaTextSecondary
-import com.litedirts.launcher.ui.theme.NebulaWarning
 
 @Composable
 fun VersionsScreen(
     manifest: VersionManifest?,
     installedVersions: Set<String>,
     loaderVersions: List<ModLoaderVersion>,
+    downloadTasks: List<DownloadTask>,
     installProgress: InstallProgress?,
     onInstallVersion: (MinecraftVersion) -> Unit,
+    onValidateVersion: (String) -> Unit,
+    onDeleteVersion: (String) -> Unit,
     onFetchLoaderVersions: (String, ModLoaderType) -> Unit,
     onInstallModLoader: (String, ModLoaderType, String) -> Unit,
     onCreateProfile: (name: String, version: String, loader: ModLoaderType, loaderVer: String?, ram: Int) -> Unit,
+    onPauseTask: (String) -> Unit,
+    onResumeTask: (String) -> Unit,
+    onCancelTask: (String) -> Unit,
+    onRetryTask: (String) -> Unit,
+    onClearFinishedTasks: () -> Unit,
     onRefreshManifest: () -> Unit
 ) {
     var searchQuery by remember { mutableStateOf("") }
@@ -109,6 +122,10 @@ fun VersionsScreen(
         }
     }
 
+    val activeTask = downloadTasks.firstOrNull {
+        it.status == DownloadTaskStatus.RUNNING || it.status == DownloadTaskStatus.PAUSED
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -120,20 +137,11 @@ fun VersionsScreen(
             title = "Versions & Loaders",
             subtitle = if (manifest != null) "Latest Release: ${manifest.latestRelease} • ${installedVersions.size} installed" else "Fetching piston-meta.mojang.com..."
         ) {
-            Box(
-                modifier = Modifier
-                    .background(NebulaSurface, RoundedCornerShape(10.dp))
-                    .border(1.dp, NebulaBorder, RoundedCornerShape(10.dp))
-            ) {
-                IconButton(onClick = onRefreshManifest, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh Manifest",
-                        tint = NebulaTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            CircularGlassButton(
+                icon = Icons.Default.Refresh,
+                contentDescription = "Refresh Manifest",
+                onClick = onRefreshManifest
+            )
             LauncherActionButton(
                 text = "New Profile",
                 icon = Icons.Default.Add,
@@ -143,8 +151,22 @@ fun VersionsScreen(
 
         AnimatedVisibility(visible = installProgress != null) {
             if (installProgress != null) {
-                LauncherProgressBanner(progress = installProgress)
+                LauncherProgressBanner(
+                    progress = installProgress,
+                    onCancel = activeTask?.let { t -> { onCancelTask(t.id) } }
+                )
             }
+        }
+
+        AnimatedVisibility(visible = downloadTasks.isNotEmpty()) {
+            DownloadQueuePanel(
+                tasks = downloadTasks,
+                onPause = onPauseTask,
+                onResume = onResumeTask,
+                onCancel = onCancelTask,
+                onRetry = onRetryTask,
+                onClearFinished = onClearFinishedTasks
+            )
         }
 
         LauncherSearchField(
@@ -161,9 +183,11 @@ fun VersionsScreen(
 
         if (filteredVersions.isEmpty()) {
             LauncherPanel(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                containerColor = NebulaSurface,
-                borderColor = NebulaBorderSubtle
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                containerColor = GlassSurfaceLight,
+                borderColor = GlassHighlightBright
             ) {
                 Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                     Column(
@@ -173,12 +197,12 @@ fun VersionsScreen(
                         Text(
                             text = if (manifest == null) "Waiting for Mojang manifest..." else "No matching versions found",
                             style = MaterialTheme.typography.titleMedium,
-                            color = NebulaTextPrimary
+                            color = GlassTextPrimary
                         )
                         Text(
                             text = "Try refreshing the manifest or clearing your search filter.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = NebulaTextSecondary
+                            color = GlassTextSecondary
                         )
                     }
                 }
@@ -186,15 +210,16 @@ fun VersionsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(filteredVersions, key = { it.id }) { version ->
                     val isInstalled = installedVersions.contains(version.id)
                     LauncherPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = NebulaSurface,
-                        borderColor = if (isInstalled) NebulaSuccess.copy(alpha = 0.35f) else NebulaBorder,
-                        cornerRadius = 13.dp,
+                        containerColor = GlassSurfaceLight,
+                        borderColor = if (isInstalled) GlassSuccess.copy(alpha = 0.7f) else GlassHighlightBright,
+                        cornerRadius = 18.dp,
+                        elevation = 7.dp,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Row(
@@ -215,14 +240,14 @@ fun VersionsScreen(
                                         fontFamily = JetBrainsMonoFamily,
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 15.sp,
-                                        color = NebulaTextPrimary
+                                        color = GlassTextPrimary
                                     )
-                                    val typeColor = if (version.isRelease) NebulaAccentBright else NebulaWarning
+                                    val typeColor = if (version.isRelease) GlassAccentDeep else GlassWarning
                                     Box(
                                         modifier = Modifier
-                                            .background(typeColor.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                                            .border(1.dp, typeColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
-                                            .padding(horizontal = 6.dp, vertical = 2.dp)
+                                            .background(Color.White.copy(alpha = 0.72f), CircleShape)
+                                            .border(1.dp, typeColor.copy(alpha = 0.45f), CircleShape)
+                                            .padding(horizontal = 7.dp, vertical = 2.dp)
                                     ) {
                                         Text(
                                             text = version.type.uppercase(),
@@ -235,15 +260,15 @@ fun VersionsScreen(
                                     if (version.id == manifest?.latestRelease) {
                                         Box(
                                             modifier = Modifier
-                                                .background(NebulaInfo.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                                .background(GlassInfo.copy(alpha = 0.14f), CircleShape)
+                                                .padding(horizontal = 7.dp, vertical = 2.dp)
                                         ) {
                                             Text(
                                                 text = "LATEST",
                                                 fontFamily = JetBrainsMonoFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 9.5.sp,
-                                                color = NebulaInfo
+                                                color = GlassInfo
                                             )
                                         }
                                     }
@@ -252,36 +277,44 @@ fun VersionsScreen(
                                     text = "Released ${version.releaseTime.take(10)}",
                                     fontFamily = JetBrainsMonoFamily,
                                     fontSize = 11.sp,
-                                    color = NebulaTextMuted
+                                    color = GlassTextMuted
                                 )
                             }
 
                             Row(
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                LauncherActionButton(
-                                    text = "Loaders",
+                                CircularGlassButton(
                                     icon = Icons.Default.Extension,
-                                    emphasized = false,
-                                    enabled = installProgress == null,
+                                    contentDescription = "Install ModLoader",
                                     onClick = {
                                         loaderTargetVersion = version.id
                                         onFetchLoaderVersions(version.id, ModLoaderType.FABRIC)
-                                    }
+                                    },
+                                    size = 38.dp
                                 )
 
                                 if (isInstalled) {
-                                    StatusPill(
-                                        label = "Installed",
-                                        color = NebulaSuccess
+                                    CircularGlassButton(
+                                        icon = Icons.Default.Verified,
+                                        contentDescription = "Verify Version Integrity",
+                                        tint = GlassSuccess,
+                                        onClick = { onValidateVersion(version.id) },
+                                        size = 38.dp
+                                    )
+                                    CircularGlassButton(
+                                        icon = Icons.Default.DeleteOutline,
+                                        contentDescription = "Delete Installed Version",
+                                        tint = GlassError,
+                                        onClick = { onDeleteVersion(version.id) },
+                                        size = 38.dp
                                     )
                                 } else {
                                     LauncherActionButton(
                                         text = "Install",
                                         icon = Icons.Default.Download,
                                         emphasized = true,
-                                        enabled = installProgress == null,
                                         onClick = { onInstallVersion(version) }
                                     )
                                 }
@@ -293,23 +326,15 @@ fun VersionsScreen(
         }
     }
 
-    // ModLoader Installer Dialog
     if (loaderTargetVersion != null) {
         val gameVer = loaderTargetVersion!!
         var activeLoader by remember { mutableStateOf(ModLoaderType.FABRIC) }
 
-        AlertDialog(
-            onDismissRequest = { loaderTargetVersion = null },
-            containerColor = NebulaSurface,
-            titleContentColor = NebulaTextPrimary,
-            textContentColor = NebulaTextSecondary,
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("MODLOADER INSTALLER", style = MaterialTheme.typography.labelSmall, color = NebulaAccentBright)
-                    Text("Minecraft $gameVer", style = MaterialTheme.typography.titleLarge)
-                }
-            },
-            text = {
+        GlassDialog(
+            eyebrow = "MODLOADER INSTALLER",
+            title = "Minecraft $gameVer",
+            onDismiss = { loaderTargetVersion = null },
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
@@ -333,32 +358,31 @@ fun VersionsScreen(
                     }
 
                     if (loaderVersions.isEmpty()) {
-                        LauncherPanel(
-                            containerColor = NebulaRail,
-                            borderColor = NebulaBorderSubtle,
+                        ConcaveGlassWell(
+                            modifier = Modifier.fillMaxWidth(),
                             contentPadding = PaddingValues(14.dp)
                         ) {
                             Text(
                                 text = "No ${activeLoader.displayName} builds returned yet for $gameVer.",
                                 style = MaterialTheme.typography.bodySmall,
-                                color = NebulaTextSecondary
+                                color = GlassTextSecondary
                             )
                         }
                     } else {
                         LazyColumn(
                             modifier = Modifier.height(220.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             items(loaderVersions.take(16)) { lv ->
-                                Surface(
-                                    shape = RoundedCornerShape(10.dp),
-                                    color = NebulaRail,
-                                    border = BorderStroke(1.dp, NebulaBorderSubtle)
+                                LauncherPanel(
+                                    containerColor = GlassSurfaceMid,
+                                    borderColor = GlassHighlightBright,
+                                    cornerRadius = 15.dp,
+                                    elevation = 4.dp,
+                                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 9.dp)
                                 ) {
                                     Row(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        modifier = Modifier.fillMaxWidth(),
                                         horizontalArrangement = Arrangement.SpaceBetween,
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
@@ -368,12 +392,12 @@ fun VersionsScreen(
                                                 fontFamily = JetBrainsMonoFamily,
                                                 fontWeight = FontWeight.Bold,
                                                 fontSize = 13.sp,
-                                                color = NebulaTextPrimary
+                                                color = GlassTextPrimary
                                             )
                                             Text(
                                                 text = if (lv.isStable) "Stable release" else "Beta / Latest",
                                                 style = MaterialTheme.typography.bodySmall,
-                                                color = if (lv.isStable) NebulaSuccess else NebulaWarning
+                                                color = if (lv.isStable) GlassSuccess else GlassWarning
                                             )
                                         }
                                         LauncherActionButton(
@@ -390,64 +414,41 @@ fun VersionsScreen(
                     }
                 }
             },
-            confirmButton = {
-                TextButton(onClick = { loaderTargetVersion = null }) {
-                    Text("Close", color = NebulaTextPrimary)
-                }
+            actions = {
+                LauncherActionButton(
+                    text = "Close",
+                    emphasized = false,
+                    onClick = { loaderTargetVersion = null }
+                )
             }
         )
     }
 
-    // Create Profile Dialog
     if (showCreateProfileDialog) {
         var profileName by remember { mutableStateOf("") }
         var selectedVersionId by remember { mutableStateOf(manifest?.latestRelease ?: "1.20.4") }
         var selectedLoader by remember { mutableStateOf(ModLoaderType.VANILLA) }
         var allocatedRam by remember { mutableIntStateOf(3072) }
 
-        val textFieldColors = OutlinedTextFieldDefaults.colors(
-            focusedBorderColor = NebulaAccent,
-            unfocusedBorderColor = NebulaBorder,
-            focusedContainerColor = NebulaRail,
-            unfocusedContainerColor = NebulaRail,
-            focusedTextColor = NebulaTextPrimary,
-            unfocusedTextColor = NebulaTextPrimary,
-            focusedLabelColor = NebulaAccentBright,
-            unfocusedLabelColor = NebulaTextSecondary
-        )
-
-        AlertDialog(
-            onDismissRequest = { showCreateProfileDialog = false },
-            containerColor = NebulaSurface,
-            titleContentColor = NebulaTextPrimary,
-            textContentColor = NebulaTextSecondary,
-            title = {
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("NEW INSTALLATION", style = MaterialTheme.typography.labelSmall, color = NebulaAccentBright)
-                    Text("Create Game Profile", style = MaterialTheme.typography.titleLarge)
-                }
-            },
-            text = {
+        GlassDialog(
+            eyebrow = "NEW INSTALLATION",
+            title = "Create Game Profile",
+            onDismiss = { showCreateProfileDialog = false },
+            content = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    OutlinedTextField(
+                    GlassTextField(
                         value = profileName,
                         onValueChange = { profileName = it },
-                        label = { Text("Profile Name") },
-                        singleLine = true,
-                        colors = textFieldColors,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Profile Name",
+                        placeholder = "Survival 1.21"
                     )
-                    OutlinedTextField(
+                    GlassTextField(
                         value = selectedVersionId,
                         onValueChange = { selectedVersionId = it },
-                        label = { Text("Minecraft Version") },
-                        singleLine = true,
-                        colors = textFieldColors,
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth()
+                        label = "Minecraft Version",
+                        monospace = true
                     )
-                    Text("ModLoader", style = MaterialTheme.typography.labelMedium, color = NebulaTextSecondary)
+                    Text("ModLoader", style = MaterialTheme.typography.labelMedium, color = GlassTextSecondary)
                     Row(
                         modifier = Modifier.horizontalScroll(rememberScrollState()),
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -464,13 +465,13 @@ fun VersionsScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        Text("Memory Allocation", style = MaterialTheme.typography.labelMedium, color = NebulaTextSecondary)
+                        Text("Memory Allocation", style = MaterialTheme.typography.labelMedium, color = GlassTextSecondary)
                         Text(
                             text = "$allocatedRam MB",
                             fontFamily = JetBrainsMonoFamily,
                             fontWeight = FontWeight.Bold,
                             fontSize = 12.sp,
-                            color = NebulaAccentBright
+                            color = GlassAccentDeep
                         )
                     }
                     Slider(
@@ -479,14 +480,20 @@ fun VersionsScreen(
                         valueRange = 1024f..8192f,
                         steps = 13,
                         colors = SliderDefaults.colors(
-                            thumbColor = NebulaAccentBright,
-                            activeTrackColor = NebulaAccent,
-                            inactiveTrackColor = NebulaSurfaceElevated
+                            thumbColor = GlassAccent,
+                            activeTrackColor = GlassAccent,
+                            inactiveTrackColor = GlassRecessedTint
                         )
                     )
                 }
             },
-            confirmButton = {
+            actions = {
+                LauncherActionButton(
+                    text = "Cancel",
+                    emphasized = false,
+                    onClick = { showCreateProfileDialog = false }
+                )
+                Spacer(modifier = Modifier.width(8.dp))
                 LauncherActionButton(
                     text = "Save Profile",
                     icon = Icons.Default.CheckCircle,
@@ -495,12 +502,109 @@ fun VersionsScreen(
                         showCreateProfileDialog = false
                     }
                 )
-            },
-            dismissButton = {
-                TextButton(onClick = { showCreateProfileDialog = false }) {
-                    Text("Cancel", color = NebulaTextSecondary)
-                }
             }
         )
+    }
+}
+
+@Composable
+private fun DownloadQueuePanel(
+    tasks: List<DownloadTask>,
+    onPause: (String) -> Unit,
+    onResume: (String) -> Unit,
+    onCancel: (String) -> Unit,
+    onRetry: (String) -> Unit,
+    onClearFinished: () -> Unit
+) {
+    LauncherPanel(
+        modifier = Modifier.fillMaxWidth(),
+        containerColor = GlassSurfaceLight,
+        borderColor = GlassHighlightBright,
+        cornerRadius = 18.dp,
+        contentPadding = PaddingValues(12.dp)
+    ) {
+        LauncherSectionTitle(
+            title = "Download Queue (${tasks.size})",
+            trailing = {
+                LauncherActionButton(
+                    text = "Clear Done",
+                    emphasized = false,
+                    onClick = onClearFinished
+                )
+            }
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            tasks.take(4).forEach { task ->
+                ConcaveGlassWell(
+                    modifier = Modifier.fillMaxWidth(),
+                    cornerRadius = 14.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = task.title,
+                                style = MaterialTheme.typography.labelLarge,
+                                color = GlassTextPrimary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = task.errorMessage ?: "${task.status.name} • ${task.progress.stage}",
+                                fontFamily = JetBrainsMonoFamily,
+                                fontSize = 10.5.sp,
+                                color = when (task.status) {
+                                    DownloadTaskStatus.FAILED -> GlassError
+                                    DownloadTaskStatus.COMPLETED -> GlassSuccess
+                                    else -> GlassTextSecondary
+                                },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            when (task.status) {
+                                DownloadTaskStatus.RUNNING -> CircularGlassButton(
+                                    icon = Icons.Default.Pause,
+                                    contentDescription = "Pause",
+                                    onClick = { onPause(task.id) },
+                                    size = 32.dp
+                                )
+                                DownloadTaskStatus.PAUSED -> CircularGlassButton(
+                                    icon = Icons.Default.PlayArrow,
+                                    contentDescription = "Resume",
+                                    onClick = { onResume(task.id) },
+                                    size = 32.dp
+                                )
+                                DownloadTaskStatus.FAILED, DownloadTaskStatus.CANCELLED -> CircularGlassButton(
+                                    icon = Icons.Default.Refresh,
+                                    contentDescription = "Retry",
+                                    onClick = { onRetry(task.id) },
+                                    size = 32.dp
+                                )
+                                else -> Unit
+                            }
+                            if (task.status == DownloadTaskStatus.QUEUED ||
+                                task.status == DownloadTaskStatus.RUNNING ||
+                                task.status == DownloadTaskStatus.PAUSED
+                            ) {
+                                CircularGlassButton(
+                                    icon = Icons.Default.Close,
+                                    contentDescription = "Cancel",
+                                    tint = GlassError,
+                                    onClick = { onCancel(task.id) },
+                                    size = 32.dp
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 }

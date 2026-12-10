@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
@@ -24,10 +24,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.FolderOpen
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Switch
-import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -36,32 +33,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.litedirts.launcher.core.model.ModItem
 import com.litedirts.launcher.core.model.ModType
+import com.litedirts.launcher.ui.components.CircularGlassButton
+import com.litedirts.launcher.ui.components.GlassPillSwitch
 import com.litedirts.launcher.ui.components.LauncherActionButton
 import com.litedirts.launcher.ui.components.LauncherPageHeader
 import com.litedirts.launcher.ui.components.LauncherPanel
 import com.litedirts.launcher.ui.components.LauncherSegmentedSwitch
 import com.litedirts.launcher.ui.components.StatusPill
+import com.litedirts.launcher.ui.theme.GlassAccent
+import com.litedirts.launcher.ui.theme.GlassAccentBright
+import com.litedirts.launcher.ui.theme.GlassDropShadow
+import com.litedirts.launcher.ui.theme.GlassError
+import com.litedirts.launcher.ui.theme.GlassHighlightBright
+import com.litedirts.launcher.ui.theme.GlassSuccess
+import com.litedirts.launcher.ui.theme.GlassSurfaceLight
+import com.litedirts.launcher.ui.theme.GlassSurfaceTint
+import com.litedirts.launcher.ui.theme.GlassTextMuted
+import com.litedirts.launcher.ui.theme.GlassTextPrimary
+import com.litedirts.launcher.ui.theme.GlassTextSecondary
 import com.litedirts.launcher.ui.theme.JetBrainsMonoFamily
-import com.litedirts.launcher.ui.theme.NebulaAccent
-import com.litedirts.launcher.ui.theme.NebulaAccentBright
-import com.litedirts.launcher.ui.theme.NebulaAccentContainer
-import com.litedirts.launcher.ui.theme.NebulaBorder
-import com.litedirts.launcher.ui.theme.NebulaBorderSubtle
-import com.litedirts.launcher.ui.theme.NebulaError
-import com.litedirts.launcher.ui.theme.NebulaRail
-import com.litedirts.launcher.ui.theme.NebulaSuccess
-import com.litedirts.launcher.ui.theme.NebulaSurface
-import com.litedirts.launcher.ui.theme.NebulaSurfaceElevated
-import com.litedirts.launcher.ui.theme.NebulaTextMuted
-import com.litedirts.launcher.ui.theme.NebulaTextPrimary
-import com.litedirts.launcher.ui.theme.NebulaTextSecondary
 
 @Composable
 fun ModsScreen(
@@ -106,20 +104,11 @@ fun ModsScreen(
             title = "Mods, Shaders & Packs",
             subtitle = "Active directory: $categoryFolderName"
         ) {
-            Box(
-                modifier = Modifier
-                    .background(NebulaSurface, RoundedCornerShape(10.dp))
-                    .border(1.dp, NebulaBorder, RoundedCornerShape(10.dp))
-            ) {
-                IconButton(onClick = onRefresh, modifier = Modifier.size(38.dp)) {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = "Refresh",
-                        tint = NebulaTextSecondary,
-                        modifier = Modifier.size(18.dp)
-                    )
-                }
-            }
+            CircularGlassButton(
+                icon = Icons.Default.Refresh,
+                contentDescription = "Refresh",
+                onClick = onRefresh
+            )
             LauncherActionButton(
                 text = "Import",
                 icon = Icons.Default.Add,
@@ -146,9 +135,11 @@ fun ModsScreen(
 
         if (activeItems.isEmpty()) {
             LauncherPanel(
-                modifier = Modifier.weight(1f).fillMaxWidth(),
-                containerColor = NebulaSurface,
-                borderColor = NebulaBorderSubtle
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxWidth(),
+                containerColor = GlassSurfaceLight,
+                borderColor = GlassHighlightBright
             ) {
                 Box(
                     modifier = Modifier.fillMaxSize(),
@@ -156,31 +147,35 @@ fun ModsScreen(
                 ) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(54.dp)
-                                .background(NebulaAccentContainer, RoundedCornerShape(14.dp))
-                                .border(1.dp, NebulaAccent.copy(alpha = 0.4f), RoundedCornerShape(14.dp)),
+                                .size(58.dp)
+                                .shadow(6.dp, CircleShape, ambientColor = GlassDropShadow.copy(0.35f))
+                                .background(
+                                    Brush.verticalGradient(listOf(GlassHighlightBright, GlassSurfaceTint)),
+                                    CircleShape
+                                )
+                                .border(1.2.dp, Color.White, CircleShape),
                             contentAlignment = Alignment.Center
                         ) {
                             Icon(
                                 imageVector = Icons.Default.FolderOpen,
                                 contentDescription = null,
                                 modifier = Modifier.size(26.dp),
-                                tint = NebulaAccentBright
+                                tint = GlassAccent
                             )
                         }
                         Text(
                             text = "No files in $categoryFolderName",
                             style = MaterialTheme.typography.titleMedium,
-                            color = NebulaTextPrimary
+                            color = GlassTextPrimary
                         )
                         Text(
                             text = "Tap Import to copy ${if (selectedCategory == ModType.MOD) ".jar mod" else ".zip pack"} archives into this profile.",
                             style = MaterialTheme.typography.bodySmall,
-                            color = NebulaTextSecondary
+                            color = GlassTextSecondary
                         )
                     }
                 }
@@ -188,14 +183,15 @@ fun ModsScreen(
         } else {
             LazyColumn(
                 modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(activeItems, key = { it.id }) { item ->
                     LauncherPanel(
                         modifier = Modifier.fillMaxWidth(),
-                        containerColor = NebulaSurface,
-                        borderColor = if (item.isEnabled) NebulaBorder else NebulaBorderSubtle,
-                        cornerRadius = 13.dp,
+                        containerColor = GlassSurfaceLight,
+                        borderColor = if (item.isEnabled) GlassHighlightBright else GlassSurfaceTint,
+                        cornerRadius = 18.dp,
+                        elevation = if (item.isEnabled) 8.dp else 4.dp,
                         contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
                     ) {
                         Row(
@@ -210,22 +206,23 @@ fun ModsScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(38.dp)
+                                        .size(40.dp)
+                                        .shadow(4.dp, CircleShape, ambientColor = GlassDropShadow.copy(0.3f))
                                         .background(
-                                            if (item.isEnabled) NebulaAccentContainer else NebulaRail,
-                                            RoundedCornerShape(10.dp)
+                                            if (item.isEnabled) {
+                                                Brush.verticalGradient(listOf(GlassAccentBright, GlassAccent))
+                                            } else {
+                                                Brush.verticalGradient(listOf(GlassHighlightBright, GlassSurfaceTint))
+                                            },
+                                            CircleShape
                                         )
-                                        .border(
-                                            1.dp,
-                                            if (item.isEnabled) NebulaAccent.copy(alpha = 0.4f) else NebulaBorderSubtle,
-                                            RoundedCornerShape(10.dp)
-                                        ),
+                                        .border(1.1.dp, Color.White, CircleShape),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Icon(
                                         imageVector = Icons.Default.Extension,
                                         contentDescription = null,
-                                        tint = if (item.isEnabled) NebulaAccentBright else NebulaTextMuted,
+                                        tint = if (item.isEnabled) Color.White else GlassTextMuted,
                                         modifier = Modifier.size(18.dp)
                                     )
                                 }
@@ -238,14 +235,14 @@ fun ModsScreen(
                                         Text(
                                             text = item.name,
                                             style = MaterialTheme.typography.titleMedium,
-                                            color = if (item.isEnabled) NebulaTextPrimary else NebulaTextSecondary,
+                                            color = if (item.isEnabled) GlassTextPrimary else GlassTextSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis,
                                             modifier = Modifier.weight(1f, fill = false)
                                         )
                                         StatusPill(
                                             label = if (item.isEnabled) "ON" else "OFF",
-                                            color = if (item.isEnabled) NebulaSuccess else NebulaTextMuted
+                                            color = if (item.isEnabled) GlassSuccess else GlassTextMuted
                                         )
                                     }
                                     val verText = item.version?.let { "v$it • " } ?: ""
@@ -253,7 +250,7 @@ fun ModsScreen(
                                         text = "$verText${(item.sizeBytes / 1024).coerceAtLeast(1)} KB • ${item.fileName}",
                                         fontFamily = JetBrainsMonoFamily,
                                         fontSize = 11.sp,
-                                        color = NebulaTextMuted,
+                                        color = GlassTextMuted,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -261,7 +258,7 @@ fun ModsScreen(
                                         Text(
                                             text = it,
                                             style = MaterialTheme.typography.bodySmall,
-                                            color = NebulaTextSecondary,
+                                            color = GlassTextSecondary,
                                             maxLines = 1,
                                             overflow = TextOverflow.Ellipsis
                                         )
@@ -271,26 +268,19 @@ fun ModsScreen(
 
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(8.dp)
                             ) {
-                                Switch(
+                                GlassPillSwitch(
                                     checked = item.isEnabled,
-                                    onCheckedChange = { onToggleItem(item) },
-                                    colors = SwitchDefaults.colors(
-                                        checkedThumbColor = Color.White,
-                                        checkedTrackColor = NebulaAccent,
-                                        uncheckedThumbColor = NebulaTextMuted,
-                                        uncheckedTrackColor = NebulaSurfaceElevated,
-                                        uncheckedBorderColor = NebulaBorder
-                                    )
+                                    onCheckedChange = { onToggleItem(item) }
                                 )
-                                IconButton(onClick = { onDeleteItem(item) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.Delete,
-                                        contentDescription = "Delete",
-                                        tint = NebulaError
-                                    )
-                                }
+                                CircularGlassButton(
+                                    icon = Icons.Default.Delete,
+                                    contentDescription = "Delete",
+                                    tint = GlassError,
+                                    onClick = { onDeleteItem(item) },
+                                    size = 36.dp
+                                )
                             }
                         }
                     }

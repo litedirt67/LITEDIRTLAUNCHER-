@@ -3,6 +3,7 @@ package com.litedirts.launcher.core.di
 import android.content.Context
 import com.litedirts.launcher.auth.AccountManager
 import com.litedirts.launcher.controls.ControlLayoutStore
+import com.litedirts.launcher.core.storage.DownloadQueueManager
 import com.litedirts.launcher.core.storage.SettingsRepository
 import com.litedirts.launcher.core.storage.StorageManager
 import com.litedirts.launcher.diagnostics.ConsoleManager
@@ -28,6 +29,7 @@ class AppContainer(context: Context) {
     private val appContext = context.applicationContext
 
     val storageManager = StorageManager(appContext)
+    val downloadQueueManager = DownloadQueueManager()
     val settingsRepository = SettingsRepository(appContext)
     val consoleManager = ConsoleManager(storageManager)
     val crashReporter = CrashReporter(storageManager)
@@ -45,12 +47,12 @@ class AppContainer(context: Context) {
     )
     val profileManager = ProfileManager(appContext)
 
+    val javaRuntimeManager = JavaRuntimeManager(storageManager, consoleManager)
     val fabricManager = FabricManager(storageManager, libraryManager, consoleManager)
     val quiltManager = QuiltManager(storageManager, libraryManager, consoleManager)
-    val forgeManager = ForgeManager(storageManager, consoleManager)
-    val neoForgeManager = NeoForgeManager(storageManager, consoleManager)
+    val forgeManager = ForgeManager(storageManager, libraryManager, javaRuntimeManager, consoleManager)
+    val neoForgeManager = NeoForgeManager(storageManager, libraryManager, javaRuntimeManager, consoleManager)
 
-    val javaRuntimeManager = JavaRuntimeManager(storageManager, consoleManager)
     val nativeLibraryManager = NativeLibraryManager(appContext, storageManager)
     val rendererManager = RendererManager()
     val launchSupervisor = GameLaunchSupervisor(

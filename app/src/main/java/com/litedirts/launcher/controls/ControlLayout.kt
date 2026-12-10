@@ -20,6 +20,30 @@ data class ControlLayout(
     val name: String,
     val buttons: List<ControlButtonSpec>
 ) {
+    fun moveButton(buttonId: String, newXPercent: Float, newYPercent: Float): ControlLayout {
+        val clampedX = newXPercent.coerceIn(0f, 0.90f)
+        val clampedY = newYPercent.coerceIn(0f, 0.88f)
+        return copy(
+            buttons = buttons.map {
+                if (it.id == buttonId) it.copy(xPercent = clampedX, yPercent = clampedY) else it
+            }
+        )
+    }
+
+    fun addOrUpdateButton(spec: ControlButtonSpec): ControlLayout {
+        val exists = buttons.any { it.id == spec.id }
+        val updated = if (exists) {
+            buttons.map { if (it.id == spec.id) spec else it }
+        } else {
+            buttons + spec
+        }
+        return copy(buttons = updated)
+    }
+
+    fun removeButton(buttonId: String): ControlLayout {
+        return copy(buttons = buttons.filterNot { it.id == buttonId })
+    }
+
     fun toJson(): JSONObject {
         val arr = JSONArray()
         buttons.forEach { btn ->
@@ -67,20 +91,20 @@ data class ControlLayout(
             name = "Mojo-Style Default",
             buttons = listOf(
                 ControlButtonSpec("esc", "ESC", 256, false, 0.04f, 0.06f, 54, 40),
-                ControlButtonSpec("f3", "F3", 292, false, 0.14f, 0.06f, 48, 40),
-                ControlButtonSpec("f5", "F5", 294, false, 0.23f, 0.06f, 48, 40),
-                ControlButtonSpec("chat", "CHAT", 84, false, 0.72f, 0.06f, 60, 40),
-                ControlButtonSpec("kbd", "KBD", -100, false, 0.85f, 0.06f, 56, 40),
-                ControlButtonSpec("w", "W", 87, false, 0.12f, 0.56f, 52, 52),
-                ControlButtonSpec("a", "A", 65, false, 0.04f, 0.72f, 52, 52),
-                ControlButtonSpec("s", "S", 83, false, 0.12f, 0.72f, 52, 52),
-                ControlButtonSpec("d", "D", 68, false, 0.20f, 0.72f, 52, 52),
-                ControlButtonSpec("sneak", "SNEAK", 340, false, 0.42f, 0.76f, 84, 48),
-                ControlButtonSpec("jump", "JUMP", 32, false, 0.54f, 0.76f, 84, 48),
-                ControlButtonSpec("inv", "INV", 69, false, 0.76f, 0.56f, 52, 48),
-                ControlButtonSpec("drop", "DROP", 81, false, 0.86f, 0.56f, 52, 48),
-                ControlButtonSpec("pri", "PRI", 0, true, 0.75f, 0.72f, 64, 64),
-                ControlButtonSpec("sec", "SEC", 1, true, 0.87f, 0.72f, 64, 64)
+                ControlButtonSpec("f3", "F3", 292, false, 0.16f, 0.06f, 48, 40),
+                ControlButtonSpec("f5", "F5", 294, false, 0.27f, 0.06f, 48, 40),
+                ControlButtonSpec("chat", "CHAT", 84, false, 0.68f, 0.06f, 60, 40),
+                ControlButtonSpec("kbd", "KBD", -100, false, 0.83f, 0.06f, 56, 40),
+                ControlButtonSpec("w", "W", 87, false, 0.13f, 0.54f, 48, 48),
+                ControlButtonSpec("a", "A", 65, false, 0.04f, 0.72f, 48, 48),
+                ControlButtonSpec("s", "S", 83, false, 0.13f, 0.72f, 48, 48),
+                ControlButtonSpec("d", "D", 68, false, 0.22f, 0.72f, 48, 48),
+                ControlButtonSpec("sneak", "SNEAK", 340, false, 0.39f, 0.76f, 76, 44),
+                ControlButtonSpec("jump", "JUMP", 32, false, 0.55f, 0.76f, 76, 44),
+                ControlButtonSpec("inv", "INV", 69, false, 0.73f, 0.54f, 48, 44),
+                ControlButtonSpec("drop", "DROP", 81, false, 0.85f, 0.54f, 48, 44),
+                ControlButtonSpec("pri", "PRI", 0, true, 0.73f, 0.72f, 56, 56),
+                ControlButtonSpec("sec", "SEC", 1, true, 0.86f, 0.72f, 56, 56)
             )
         )
     }

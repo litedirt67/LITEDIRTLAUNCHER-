@@ -2,37 +2,53 @@ package com.litedirts.launcher.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Deep Charcoal Surface Hierarchy
-val NebulaBg = Color(0xFF08080D)
-val NebulaRail = Color(0xFF0C0C14)
-val NebulaSurface = Color(0xFF12121C)
-val NebulaSurfaceElevated = Color(0xFF191926)
-val NebulaSurfaceInteractive = Color(0xFF212132)
-val NebulaBorder = Color(0xFF28283D)
-val NebulaBorderSubtle = Color(0xFF1B1B2B)
+// Cool Blue-Gray Liquid Glass Background Palette
+val GlassBgTop = Color(0xFFE3EAF3)
+val GlassBgMid = Color(0xFFC9D5E4)
+val GlassBgBottom = Color(0xFFA7B7CB)
 
-// Purple Nebula Accents
-val NebulaAccent = Color(0xFF9D4EDD)
-val NebulaAccentBright = Color(0xFFC77DFF)
-val NebulaAccentMuted = Color(0xFF7B2CBF)
-val NebulaAccentDeep = Color(0xFF5A189A)
-val NebulaAccentContainer = Color(0xFF231338)
-val NebulaGlow = Color(0xFF1A0F29)
+// Frosted Translucent Glass Surfaces
+val GlassSurfaceLight = Color(0xFFF6FAFF)
+val GlassSurfaceMid = Color(0xFFE5EDF7)
+val GlassSurfaceTint = Color(0xFFD1DDEA)
+val GlassRecessedTint = Color(0xFFB5C4D6)
 
-// Typography Hierarchy
-val NebulaTextPrimary = Color(0xFFF3F4FA)
-val NebulaTextSecondary = Color(0xFF9EA3BA)
-val NebulaTextMuted = Color(0xFF6B708A)
+// Bevel Borders & Specular Highlights
+val GlassHighlightBright = Color(0xFFFFFFFF)
+val GlassHighlightSoft = Color(0xFFEDF3FA)
+val GlassBevelShadow = Color(0xFF889BB3)
+val GlassDropShadow = Color(0xFF546882)
 
-// Semantic Status
-val NebulaSuccess = Color(0xFF34D399)
-val NebulaWarning = Color(0xFFFBBF24)
-val NebulaError = Color(0xFFF87171)
-val NebulaInfo = Color(0xFF60A5FA)
+// Recessed Terminal Well (for readable console output)
+val GlassTerminalBg = Color(0xFF131D2B)
+val GlassTerminalSurface = Color(0xFF1B2738)
+val GlassTerminalBorder = Color(0xFF334761)
 
-// ModLoader Accents
-val LoaderVanillaColor = Color(0xFF34D399)
-val LoaderFabricColor = Color(0xFFD8B894)
-val LoaderForgeColor = Color(0xFFE59866)
-val LoaderQuiltColor = Color(0xFFC77DFF)
-val LoaderNeoForgeColor = Color(0xFFEB7A44)
+// Functional Sapphire / Ice-Blue Accents (No purple neon)
+val GlassAccent = Color(0xFF246BFD)
+val GlassAccentBright = Color(0xFF4C8DFF)
+val GlassAccentDeep = Color(0xFF174BB8)
+val GlassAccentSoft = Color(0xFFD6E6FF)
+val GlassCyan = Color(0xFF0EA5E9)
+
+// Crisp Slate-Navy Typography
+val GlassTextPrimary = Color(0xFF111C2D)
+val GlassTextSecondary = Color(0xFF3D4E66)
+val GlassTextMuted = Color(0xFF60738D)
+
+// Semantic Status Colors
+val GlassSuccess = Color(0xFF0D9464)
+val GlassWarning = Color(0xFFC27803)
+val GlassError = Color(0xFFD1344B)
+val GlassInfo = Color(0xFF1D6FE8)
+
+// ModLoader Badges (Balanced for cool silver glass)
+val LoaderVanillaColor = Color(0xFF0D9464)
+val LoaderFabricColor = Color(0xFF8C6239)
+val LoaderForgeColor = Color(0xFFC25E1A)
+val LoaderQuiltColor = Color(0xFF2563EB)
+val LoaderNeoForgeColor = Color(0xFFD04A1A)
+
+// Compatibility aliases for TouchController overlay defaults
+val NebulaAccent = GlassAccent
+val NebulaSurfaceElevated = GlassSurfaceMid

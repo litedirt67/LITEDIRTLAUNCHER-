@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <paths>
-    <files-path name="vm_vault" path="vm_vault/" />
-    <files-path name="vm_images" path="vm_images/" />
-    <cache-path name="vm_cache" path="." />
+    <files-path name="launcher_files" path="." />
+    <cache-path name="launcher_cache" path="." />
 </paths>
+

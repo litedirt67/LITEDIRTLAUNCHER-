@@ -6,13 +6,18 @@ import com.litedirts.launcher.core.model.ModLoaderVersion
 import com.litedirts.launcher.core.network.ApiClient
 import com.litedirts.launcher.core.storage.StorageManager
 import com.litedirts.launcher.diagnostics.ConsoleManager
+import com.litedirts.launcher.minecraft.LibraryManager
+import com.litedirts.launcher.runtime.JavaRuntimeManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import org.json.JSONObject
 import java.io.File
 import java.util.zip.ZipFile
 
 class ForgeManager(
     private val storage: StorageManager,
+    private val libraryManager: LibraryManager,
+    private val javaRuntimeManager: JavaRuntimeManager,
     private val console: ConsoleManager
 ) {
     private val promotionsUrl = "https://files.minecraftforge.net/net/minecraftforge/forge/promotions_slim.json"
@@ -57,23 +62,19 @@ class ForgeManager(
         return "https://maven.minecraftforge.net/net/minecraftforge/forge/$full/forge-$full-installer.jar"
     }
 
-    /**
-     * Downloads the Forge installer JAR and extracts its version.json/install_profile.json.
-     * Note: Full Forge client installation on 1.13+ requires executing Forge's Java installer
-     * processors with an installed Android OpenJDK runtime.
-     */
     suspend fun downloadAndPrepareInstaller(
         gameVersion: String,
         forgeVersion: String,
+        isPaused: () -> Boolean = { false },
         onProgress: (InstallProgress) -> Unit = {}
-    ): Result<File> = withContext(Dispatchers.IO) {
+    ): Result<String> = withContext(Dispatchers.IO) {
         val url = buildInstallerUrl(gameVersion, forgeVersion)
-        val profileId = "$gameVersion-forge-$forgeVersion"
+        val profileId = profileVersionId(gameVersion, forgeVersion)
         val versionDir = storage.getVersionDirectory(profileId)
         val installerJar = File(versionDir, "forge-installer.jar")
 
         console.info("Forge", "Downloading Forge installer from $url")
-        val dlRes = ApiClient.downloadFile(url, installerJar) { down, total ->
+        val dlRes = ApiClient.downloadFile(url, installerJar, isPaused = isPaused) { down, total ->
             if (total > 0) {
                 val pct = ((down * 100) / total).toInt().coerceIn(0, 100)
                 onProgress(InstallProgress("Downloading Forge Installer", pct, 100, installerJar.name))
@@ -83,25 +84,86 @@ class ForgeManager(
             return@withContext Result.failure(dlRes.exceptionOrNull() ?: Exception("Failed to download Forge installer"))
         }
 
+        var versionJson: JSONObject? = null
+        var installProfileJson: JSONObject? = null
         try {
             ZipFile(installerJar).use { zip ->
-                val versionEntry = zip.getEntry("version.json")
-                if (versionEntry != null) {
-                    val content = zip.getInputStream(versionEntry).bufferedReader().use { it.readText() }
+                zip.getEntry("version.json")?.let { entry ->
+                    val content = zip.getInputStream(entry).bufferedReader().use { it.readText() }
                     File(versionDir, "$profileId.json").writeText(content)
+                    versionJson = JSONObject(content)
                     console.info("Forge", "Extracted version.json for $profileId.")
                 }
-                val profileEntry = zip.getEntry("install_profile.json")
-                if (profileEntry != null) {
-                    val content = zip.getInputStream(profileEntry).bufferedReader().use { it.readText() }
+                zip.getEntry("install_profile.json")?.let { entry ->
+                    val content = zip.getInputStream(entry).bufferedReader().use { it.readText() }
                     File(versionDir, "install_profile.json").writeText(content)
+                    installProfileJson = JSONObject(content)
                 }
             }
         } catch (e: Exception) {
             console.warn("Forge", "Could not inspect installer JAR: ${e.message}")
         }
 
-        console.warn("Forge", "Forge 1.13+ installer processors require an active Android OpenJDK runtime to remap client libraries.")
-        Result.success(installerJar)
+        versionJson?.let { vJson ->
+            console.info("Forge", "Downloading Forge version libraries...")
+            val libRes = libraryManager.downloadLibraries(vJson, verifyChecksums = false, isPaused = isPaused, onProgress = onProgress)
+            if (libRes.isFailure) {
+                return@withContext Result.failure(libRes.exceptionOrNull() ?: Exception("Failed to download Forge libraries"))
+            }
+        }
+
+        installProfileJson?.let { pJson ->
+            console.info("Forge", "Downloading Forge installer processor libraries...")
+            libraryManager.downloadLibraries(pJson, verifyChecksums = false, isPaused = isPaused, onProgress = onProgress)
+        }
+
+        // Execute headless installer if an executable Android OpenJDK runtime is available
+        val reqJava = JavaRuntimeManager.getRequiredJavaVersion(gameVersion)
+        val jre = javaRuntimeManager.findBestRuntime(reqJava)
+        if (jre != null && jre.isExecutable) {
+            console.info("Forge", "Running Forge installer via OpenJDK ${jre.majorVersion}...")
+            runHeadlessInstaller(jre.javaBinary, installerJar, storage.defaultRootDir)
+        } else {
+            console.warn("Forge", "Forge version/processor libraries downloaded. Install OpenJDK $reqJava to run installer processors on-device.")
+        }
+
+        Result.success(profileId)
+    }
+
+    private fun runHeadlessInstaller(javaBin: File, installerJar: File, minecraftDir: File) {
+        try {
+            val profilesJson = File(minecraftDir, "launcher_profiles.json")
+            if (!profilesJson.exists()) {
+                profilesJson.writeText("""{"profiles":{}}""")
+            }
+            val process = ProcessBuilder(
+                javaBin.absolutePath,
+                "-Djava.awt.headless=true",
+                "-jar",
+                installerJar.absolutePath,
+                "--installClient",
+                minecraftDir.absolutePath
+            )
+                .directory(minecraftDir)
+                .redirectErrorStream(true)
+                .start()
+
+            process.inputStream.bufferedReader().useLines { lines ->
+                lines.forEach { console.info("ForgeInstaller", it) }
+            }
+            val exit = process.waitFor()
+            if (exit == 0) {
+                console.info("Forge", "Forge headless client installation succeeded.")
+            } else {
+                console.warn("Forge", "Forge installer exited with code $exit.")
+            }
+        } catch (e: Exception) {
+            console.warn("Forge", "Could not run Forge installer process: ${e.message}")
+        }
+    }
+
+    companion object {
+        fun profileVersionId(gameVersion: String, forgeVersion: String): String =
+            "$gameVersion-forge-$forgeVersion"
     }
 }

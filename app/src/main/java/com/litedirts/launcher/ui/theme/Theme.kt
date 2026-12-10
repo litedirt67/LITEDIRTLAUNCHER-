@@ -2,36 +2,32 @@ package com.litedirts.launcher.ui.theme
 
 import android.app.Activity
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 
-private val LitedirtDarkScheme = darkColorScheme(
-    primary = NebulaAccent,
+private val LitedirtGlassScheme = lightColorScheme(
+    primary = GlassAccent,
     onPrimary = Color.White,
-    primaryContainer = NebulaAccentContainer,
-    onPrimaryContainer = NebulaAccentBright,
-    secondary = NebulaAccentBright,
-    onSecondary = NebulaBg,
-    secondaryContainer = NebulaSurfaceInteractive,
-    onSecondaryContainer = NebulaTextPrimary,
-    background = NebulaBg,
-    onBackground = NebulaTextPrimary,
-    surface = NebulaSurface,
-    onSurface = NebulaTextPrimary,
-    surfaceVariant = NebulaSurfaceElevated,
-    onSurfaceVariant = NebulaTextSecondary,
-    surfaceContainerHigh = NebulaSurfaceElevated,
-    surfaceContainerHighest = NebulaSurfaceInteractive,
-    outline = NebulaBorder,
-    outlineVariant = NebulaBorderSubtle,
-    error = NebulaError,
-    onError = Color.Black,
-    errorContainer = Color(0xFF3E161E),
-    onErrorContainer = NebulaError
+    primaryContainer = GlassAccentSoft,
+    onPrimaryContainer = GlassAccentDeep,
+    secondary = GlassCyan,
+    onSecondary = Color.White,
+    secondaryContainer = GlassSurfaceTint,
+    onSecondaryContainer = GlassTextPrimary,
+    background = GlassBgMid,
+    onBackground = GlassTextPrimary,
+    surface = GlassSurfaceMid,
+    onSurface = GlassTextPrimary,
+    surfaceVariant = GlassSurfaceTint,
+    onSurfaceVariant = GlassTextSecondary,
+    outline = GlassBevelShadow,
+    outlineVariant = GlassHighlightBright,
+    error = GlassError,
+    onError = Color.White
 )
 
 @Composable
@@ -41,13 +37,13 @@ fun LitedirtTheme(content: @Composable () -> Unit) {
         SideEffect {
             val window = (view.context as? Activity)?.window ?: return@SideEffect
             val insetsController = WindowCompat.getInsetsController(window, view)
-            insetsController.isAppearanceLightStatusBars = false
-            insetsController.isAppearanceLightNavigationBars = false
+            insetsController.isAppearanceLightStatusBars = true
+            insetsController.isAppearanceLightNavigationBars = true
         }
     }
 
     MaterialTheme(
-        colorScheme = LitedirtDarkScheme,
+        colorScheme = LitedirtGlassScheme,
         typography = LitedirtTypography,
         content = content
     )

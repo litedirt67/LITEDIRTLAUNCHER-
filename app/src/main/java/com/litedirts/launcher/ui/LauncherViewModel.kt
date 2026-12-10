@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.litedirts.launcher.auth.DeviceCodeAuth
 import com.litedirts.launcher.auth.MicrosoftAuth
+import com.litedirts.launcher.controls.ControlButtonSpec
 import com.litedirts.launcher.controls.ControlLayout
 import com.litedirts.launcher.controls.InputDispatchEvent
 import com.litedirts.launcher.core.di.AppContainer
@@ -20,6 +21,8 @@ import com.litedirts.launcher.core.model.ModLoaderType
 import com.litedirts.launcher.core.model.ModLoaderVersion
 import com.litedirts.launcher.core.model.ModType
 import com.litedirts.launcher.core.model.VersionManifest
+import com.litedirts.launcher.core.storage.DownloadTask
+import com.litedirts.launcher.core.storage.StorageBreakdown
 import com.litedirts.launcher.diagnostics.CrashReportSummary
 import com.litedirts.launcher.runtime.JavaRuntimeInfo
 import com.litedirts.launcher.runtime.NativeBackendStatus
@@ -29,6 +32,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import java.io.File
 
 enum class LauncherTab {
     HOME,
@@ -50,6 +54,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     val accounts: StateFlow<List<Account>> = container.accountManager.accounts
     val logs: StateFlow<List<LaunchLogEntry>> = container.consoleManager.logs
     val lifecycleState: StateFlow<ProcessLifecycleState> = container.launchSupervisor.lifecycleState
+    val downloadTasks: StateFlow<List<DownloadTask>> = container.downloadQueueManager.tasks
+    val installProgress: StateFlow<InstallProgress?> = container.downloadQueueManager.activeProgress
 
     private val _selectedProfileId = MutableStateFlow<String?>(null)
     val selectedProfileId: StateFlow<String?> = _selectedProfileId.asStateFlow()
@@ -84,8 +90,8 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     private val _backendStatus = MutableStateFlow<NativeBackendStatus?>(null)
     val backendStatus: StateFlow<NativeBackendStatus?> = _backendStatus.asStateFlow()
 
-    private val _installProgress = MutableStateFlow<InstallProgress?>(null)
-    val installProgress: StateFlow<InstallProgress?> = _installProgress.asStateFlow()
+    private val _storageBreakdown = MutableStateFlow<StorageBreakdown?>(null)
+    val storageBreakdown: StateFlow<StorageBreakdown?> = _storageBreakdown.asStateFlow()
 
     private val _statusMessage = MutableStateFlow<String?>(null)
     val statusMessage: StateFlow<String?> = _statusMessage.asStateFlow()
@@ -115,6 +121,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             refreshJavaRuntimes()
             refreshModsAndPacks()
             refreshCrashReports()
+            refreshStorageBreakdown()
             fetchManifest()
         }
     }
@@ -130,6 +137,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     fun selectProfile(profileId: String) {
         _selectedProfileId.value = profileId
         refreshModsAndPacks()
+        refreshStorageBreakdown()
     }
 
     fun refreshBackendDiagnostics(currentSettings: LauncherSettings = _settings.value) {
@@ -142,6 +150,12 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshInstalledVersions() {
         _installedVersions.value = container.versionManager.getInstalledVersionIds()
+    }
+
+    fun refreshStorageBreakdown() {
+        viewModelScope.launch {
+            _storageBreakdown.value = container.storageManager.computeStorageBreakdown(resolveActiveGameDir())
+        }
     }
 
     fun fetchManifest() {
@@ -160,23 +174,52 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun installMinecraftVersion(version: MinecraftVersion, downloadAssets: Boolean = true) {
-        if (_installProgress.value != null) return
-        viewModelScope.launch {
+        container.downloadQueueManager.enqueue(
+            id = "mc-${version.id}",
+            title = "Minecraft ${version.id}",
+            category = "Version"
+        ) { isPaused, onProgress ->
             val result = container.minecraftInstaller.installVersion(
                 version = version,
                 downloadAssets = downloadAssets,
-                verifyChecksums = _settings.value.checkGameHash
-            ) { progress ->
-                _installProgress.value = progress
-            }
-            _installProgress.value = null
+                verifyChecksums = _settings.value.checkGameHash,
+                isPaused = isPaused,
+                onProgress = onProgress
+            )
             result.onSuccess {
                 refreshInstalledVersions()
+                refreshStorageBreakdown()
                 fetchManifest()
-                _statusMessage.value = "Minecraft ${version.id} installed successfully"
+                _statusMessage.value = "Minecraft ${version.id} installed"
             }.onFailure {
                 _statusMessage.value = "Install failed: ${it.message}"
             }
+            result
+        }
+        _statusMessage.value = "Queued Minecraft ${version.id} download"
+    }
+
+    fun validateInstalledVersion(versionId: String) {
+        val report = container.minecraftInstaller.validateInstallation(versionId, _settings.value.checkGameHash)
+        val msg = if (report.isValid) {
+            "Minecraft $versionId verified (${report.libraryValidation.validCount} libraries + client JAR OK)"
+        } else {
+            val missingLibs = report.libraryValidation.missingOrCorrupt.size
+            "Validation incomplete for $versionId: json=${report.hasVersionJson}, jar=${report.hasClientJar}, missingLibs=$missingLibs, assets=${report.hasAssetIndex}"
+        }
+        if (report.isValid) {
+            container.consoleManager.info("Validator", msg)
+        } else {
+            container.consoleManager.warn("Validator", msg)
+        }
+        _statusMessage.value = msg
+    }
+
+    fun deleteInstalledVersion(versionId: String) {
+        if (container.storageManager.deleteInstalledVersion(versionId)) {
+            refreshInstalledVersions()
+            refreshStorageBreakdown()
+            _statusMessage.value = "Removed version $versionId"
         }
     }
 
@@ -202,23 +245,29 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun installModLoader(gameVersion: String, loaderType: ModLoaderType, loaderVersion: String) {
-        if (_installProgress.value != null || loaderType == ModLoaderType.VANILLA) return
-        viewModelScope.launch {
+        if (loaderType == ModLoaderType.VANILLA) return
+        container.downloadQueueManager.enqueue(
+            id = "loader-${loaderType.name}-$gameVersion-$loaderVersion",
+            title = "${loaderType.displayName} $loaderVersion (MC $gameVersion)",
+            category = "ModLoader"
+        ) { isPaused, onProgress ->
             val res: Result<Any> = when (loaderType) {
-                ModLoaderType.FABRIC -> container.fabricManager.installFabricProfile(gameVersion, loaderVersion) { _installProgress.value = it }
-                ModLoaderType.QUILT -> container.quiltManager.installQuiltProfile(gameVersion, loaderVersion) { _installProgress.value = it }
-                ModLoaderType.FORGE -> container.forgeManager.downloadAndPrepareInstaller(gameVersion, loaderVersion) { _installProgress.value = it }
-                ModLoaderType.NEOFORGE -> container.neoForgeManager.downloadAndPrepareInstaller(gameVersion, loaderVersion) { _installProgress.value = it }
+                ModLoaderType.FABRIC -> container.fabricManager.installFabricProfile(gameVersion, loaderVersion, isPaused, onProgress)
+                ModLoaderType.QUILT -> container.quiltManager.installQuiltProfile(gameVersion, loaderVersion, isPaused, onProgress)
+                ModLoaderType.FORGE -> container.forgeManager.downloadAndPrepareInstaller(gameVersion, loaderVersion, isPaused, onProgress)
+                ModLoaderType.NEOFORGE -> container.neoForgeManager.downloadAndPrepareInstaller(gameVersion, loaderVersion, isPaused, onProgress)
                 ModLoaderType.VANILLA -> Result.success(Unit)
             }
-            _installProgress.value = null
             res.onSuccess {
                 refreshInstalledVersions()
-                _statusMessage.value = "${loaderType.displayName} $loaderVersion prepared for MC $gameVersion"
+                refreshStorageBreakdown()
+                _statusMessage.value = "${loaderType.displayName} $loaderVersion installed for MC $gameVersion"
             }.onFailure {
                 _statusMessage.value = "${loaderType.displayName} setup failed: ${it.message}"
             }
+            res
         }
+        _statusMessage.value = "Queued ${loaderType.displayName} $loaderVersion"
     }
 
     fun createProfile(
@@ -241,8 +290,17 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
             )
             val saved = container.profileManager.createOrUpdateProfile(profile)
             _selectedProfileId.value = saved.id
+            refreshModsAndPacks()
             _statusMessage.value = "Created profile ${saved.name}"
             container.consoleManager.info("ProfileManager", "Saved profile ${saved.name} (${saved.minecraftVersion})")
+        }
+    }
+
+    fun updateProfile(profile: GameProfile) {
+        viewModelScope.launch {
+            val saved = container.profileManager.createOrUpdateProfile(profile)
+            _statusMessage.value = "Updated profile ${saved.name}"
+            refreshModsAndPacks()
         }
     }
 
@@ -258,19 +316,63 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun downloadJavaRuntime(majorVersion: Int) {
-        if (_installProgress.value != null) return
-        viewModelScope.launch {
-            val res = container.javaRuntimeManager.downloadRuntimePackage(majorVersion) {
-                _installProgress.value = it
-            }
-            _installProgress.value = null
+        container.downloadQueueManager.enqueue(
+            id = "jre-$majorVersion",
+            title = "OpenJDK $majorVersion",
+            category = "Runtime"
+        ) { isPaused, onProgress ->
+            val res = container.javaRuntimeManager.downloadRuntimePackage(majorVersion, isPaused, onProgress)
             refreshJavaRuntimes()
+            refreshStorageBreakdown()
             res.onSuccess {
                 _statusMessage.value = "OpenJDK $majorVersion package downloaded"
             }.onFailure {
                 _statusMessage.value = "Java download failed: ${it.message}"
             }
+            res
         }
+        _statusMessage.value = "Queued OpenJDK $majorVersion download"
+    }
+
+    fun importJavaRuntimeArchive(uri: Uri, majorVersion: Int) {
+        viewModelScope.launch {
+            val res = container.javaRuntimeManager.importRuntimeArchive(getApplication(), uri, majorVersion)
+            refreshJavaRuntimes()
+            refreshStorageBreakdown()
+            res.onSuccess {
+                _statusMessage.value = "Imported OpenJDK $majorVersion successfully"
+            }.onFailure {
+                _statusMessage.value = "JRE import failed: ${it.message}"
+            }
+        }
+    }
+
+    fun deleteJavaRuntime(majorVersion: Int) {
+        if (container.javaRuntimeManager.deleteRuntime(majorVersion)) {
+            refreshJavaRuntimes()
+            refreshStorageBreakdown()
+            _statusMessage.value = "Removed OpenJDK $majorVersion"
+        }
+    }
+
+    fun pauseDownloadTask(taskId: String) = container.downloadQueueManager.pauseTask(taskId)
+    fun resumeDownloadTask(taskId: String) = container.downloadQueueManager.resumeTask(taskId)
+    fun cancelDownloadTask(taskId: String) = container.downloadQueueManager.cancelTask(taskId)
+    fun retryDownloadTask(taskId: String) = container.downloadQueueManager.retryTask(taskId)
+    fun clearFinishedDownloads() = container.downloadQueueManager.clearFinished()
+
+    fun pruneTempFiles() {
+        val count = container.storageManager.pruneTempPartFiles()
+        refreshStorageBreakdown()
+        _statusMessage.value = "Removed $count incomplete download temp files"
+    }
+
+    fun clearAllLogsAndCrashes() {
+        container.storageManager.clearLogsAndCrashReports(resolveActiveGameDir())
+        container.consoleManager.clear()
+        refreshCrashReports()
+        refreshStorageBreakdown()
+        _statusMessage.value = "Cleared launcher logs and crash reports"
     }
 
     fun addOfflineAccount(username: String) {
@@ -287,9 +389,25 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun refreshMicrosoftAccount(account: Account) {
+        viewModelScope.launch {
+            val res = container.accountManager.refreshMicrosoftAccount(account) { msg ->
+                _statusMessage.value = msg
+            }
+            res.onSuccess {
+                _statusMessage.value = "Refreshed Microsoft session for ${it.username}"
+                container.consoleManager.info("MicrosoftAuth", "Refreshed session for ${it.username}")
+            }.onFailure {
+                _statusMessage.value = it.message ?: "Session refresh failed"
+                container.consoleManager.warn("MicrosoftAuth", it.message ?: "Session refresh failed")
+            }
+        }
+    }
+
     fun deleteAccount(account: Account) {
         viewModelScope.launch {
             container.accountManager.deleteAccount(account)
+            _statusMessage.value = "Logged out ${account.username}"
         }
     }
 
@@ -347,6 +465,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ModType.RESOURCE_PACK -> container.resourcePackManager.importResourcePack(uri, activeGameDir)
             }
             refreshModsAndPacks()
+            refreshStorageBreakdown()
             res.onSuccess {
                 _statusMessage.value = "Imported ${it.name}"
                 container.consoleManager.info("ModsManager", "Imported ${it.fileName}")
@@ -377,6 +496,7 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
                 ModType.RESOURCE_PACK -> container.resourcePackManager.deleteResourcePack(item, activeGameDir)
             }
             refreshModsAndPacks()
+            refreshStorageBreakdown()
         }
     }
 
@@ -423,6 +543,20 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         container.consoleManager.clear()
     }
 
+    fun exportDiagnosticBundle(onExported: (File) -> Unit) {
+        viewModelScope.launch {
+            val profile = profiles.value.firstOrNull { it.id == _selectedProfileId.value }
+            val file = container.crashReporter.exportDiagnosticBundle(
+                profile = profile,
+                backendStatus = _backendStatus.value,
+                javaRuntimes = _javaRuntimes.value,
+                consoleLogs = container.consoleManager.exportAsText()
+            )
+            _statusMessage.value = "Exported ${file.name}"
+            onExported(file)
+        }
+    }
+
     fun dispatchTouchControl(event: InputDispatchEvent) {
         if (event.isPressed) {
             container.consoleManager.debug(
@@ -432,12 +566,30 @@ class LauncherViewModel(application: Application) : AndroidViewModel(application
         }
     }
 
+    fun moveTouchControl(buttonId: String, newXPercent: Float, newYPercent: Float) {
+        val updated = _controlLayout.value.moveButton(buttonId, newXPercent, newYPercent)
+        _controlLayout.value = updated
+        container.controlLayoutStore.saveLayout(updated)
+    }
+
+    fun addOrUpdateTouchControl(spec: ControlButtonSpec) {
+        val updated = _controlLayout.value.addOrUpdateButton(spec)
+        _controlLayout.value = updated
+        container.controlLayoutStore.saveLayout(updated)
+    }
+
+    fun removeTouchControl(buttonId: String) {
+        val updated = _controlLayout.value.removeButton(buttonId)
+        _controlLayout.value = updated
+        container.controlLayoutStore.saveLayout(updated)
+    }
+
     fun resetTouchLayout() {
         _controlLayout.value = container.controlLayoutStore.resetToDefault()
         _statusMessage.value = "Control layout reset to default"
     }
 
-    private fun resolveActiveGameDir(): java.io.File {
+    private fun resolveActiveGameDir(): File {
         val profile = profiles.value.firstOrNull { it.id == _selectedProfileId.value }
         val custom = profile?.gameDirectory?.ifBlank { _settings.value.customGameDirectory }
             ?: _settings.value.customGameDirectory
