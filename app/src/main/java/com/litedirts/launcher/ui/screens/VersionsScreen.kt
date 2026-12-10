@@ -1,8 +1,14 @@
 package com.litedirts.launcher.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -13,30 +19,23 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -49,16 +48,35 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.litedirts.launcher.core.model.InstallProgress
 import com.litedirts.launcher.core.model.MinecraftVersion
 import com.litedirts.launcher.core.model.ModLoaderType
 import com.litedirts.launcher.core.model.ModLoaderVersion
 import com.litedirts.launcher.core.model.VersionManifest
+import com.litedirts.launcher.ui.components.LauncherActionButton
+import com.litedirts.launcher.ui.components.LauncherChipBadge
+import com.litedirts.launcher.ui.components.LauncherPageHeader
+import com.litedirts.launcher.ui.components.LauncherPanel
+import com.litedirts.launcher.ui.components.LauncherProgressBanner
+import com.litedirts.launcher.ui.components.LauncherSearchField
+import com.litedirts.launcher.ui.components.LauncherSegmentedSwitch
+import com.litedirts.launcher.ui.components.StatusPill
+import com.litedirts.launcher.ui.theme.JetBrainsMonoFamily
 import com.litedirts.launcher.ui.theme.NebulaAccent
 import com.litedirts.launcher.ui.theme.NebulaAccentBright
+import com.litedirts.launcher.ui.theme.NebulaAccentContainer
 import com.litedirts.launcher.ui.theme.NebulaBorder
+import com.litedirts.launcher.ui.theme.NebulaBorderSubtle
+import com.litedirts.launcher.ui.theme.NebulaInfo
+import com.litedirts.launcher.ui.theme.NebulaRail
 import com.litedirts.launcher.ui.theme.NebulaSuccess
 import com.litedirts.launcher.ui.theme.NebulaSurface
+import com.litedirts.launcher.ui.theme.NebulaSurfaceElevated
+import com.litedirts.launcher.ui.theme.NebulaTextMuted
+import com.litedirts.launcher.ui.theme.NebulaTextPrimary
+import com.litedirts.launcher.ui.theme.NebulaTextSecondary
+import com.litedirts.launcher.ui.theme.NebulaWarning
 
 @Composable
 fun VersionsScreen(
@@ -97,150 +115,175 @@ fun VersionsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+        LauncherPageHeader(
+            eyebrow = "MOJANG PISTON MANIFEST",
+            title = "Versions & Loaders",
+            subtitle = if (manifest != null) "Latest Release: ${manifest.latestRelease} • ${installedVersions.size} installed" else "Fetching piston-meta.mojang.com..."
         ) {
-            Column {
-                Text("Minecraft Versions", style = MaterialTheme.typography.titleLarge)
-                Text(
-                    text = if (manifest != null) "Latest Release: ${manifest.latestRelease}" else "Fetching piston-meta.mojang.com...",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                IconButton(onClick = onRefreshManifest) {
-                    Icon(Icons.Default.Refresh, contentDescription = "Refresh Manifest")
-                }
-                Button(
-                    onClick = { showCreateProfileDialog = true },
-                    shape = RoundedCornerShape(10.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, modifier = Modifier.size(16.dp))
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text("Profile")
-                }
-            }
-        }
-
-        if (installProgress != null) {
-            Card(
-                shape = RoundedCornerShape(12.dp),
-                colors = CardDefaults.cardColors(containerColor = NebulaSurface),
-                border = BorderStroke(1.dp, NebulaAccent.copy(alpha = 0.5f))
+            Box(
+                modifier = Modifier
+                    .background(NebulaSurface, RoundedCornerShape(10.dp))
+                    .border(1.dp, NebulaBorder, RoundedCornerShape(10.dp))
             ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        "${installProgress.stage} (${installProgress.completedItems}/${installProgress.totalItems})",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = NebulaAccentBright
+                IconButton(onClick = onRefreshManifest, modifier = Modifier.size(38.dp)) {
+                    Icon(
+                        imageVector = Icons.Default.Refresh,
+                        contentDescription = "Refresh Manifest",
+                        tint = NebulaTextSecondary,
+                        modifier = Modifier.size(18.dp)
                     )
-                    LinearProgressIndicator(progress = { installProgress.fraction }, modifier = Modifier.fillMaxWidth())
-                    Text(installProgress.currentFile, style = MaterialTheme.typography.bodySmall)
                 }
+            }
+            LauncherActionButton(
+                text = "New Profile",
+                icon = Icons.Default.Add,
+                onClick = { showCreateProfileDialog = true }
+            )
+        }
+
+        AnimatedVisibility(visible = installProgress != null) {
+            if (installProgress != null) {
+                LauncherProgressBanner(progress = installProgress)
             }
         }
 
-        OutlinedTextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            modifier = Modifier.fillMaxWidth(),
-            placeholder = { Text("Search version (1.20.4, 1.21, 1.16.5)...") },
-            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
-            singleLine = true,
-            shape = RoundedCornerShape(12.dp)
+        LauncherSearchField(
+            query = searchQuery,
+            onQueryChange = { searchQuery = it },
+            placeholder = "Filter versions (e.g. 1.21.4, 1.20.1, 24w)..."
         )
 
-        TabRow(selectedTabIndex = selectedTab) {
-            Tab(selected = selectedTab == 0, onClick = { selectedTab = 0 }, text = { Text("Releases") })
-            Tab(selected = selectedTab == 1, onClick = { selectedTab = 1 }, text = { Text("Snapshots") })
-            Tab(selected = selectedTab == 2, onClick = { selectedTab = 2 }, text = { Text("Installed (${installedVersions.size})") })
-        }
+        LauncherSegmentedSwitch(
+            options = listOf("Releases", "Snapshots", "Installed (${installedVersions.size})"),
+            selectedIndex = selectedTab,
+            onSelect = { selectedTab = it }
+        )
 
-        LazyColumn(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            items(filteredVersions, key = { it.id }) { version ->
-                val isInstalled = installedVersions.contains(version.id)
-                Card(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, NebulaBorder),
-                    colors = CardDefaults.cardColors(containerColor = NebulaSurface)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(14.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
+        if (filteredVersions.isEmpty()) {
+            LauncherPanel(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                containerColor = NebulaSurface,
+                borderColor = NebulaBorderSubtle
+            ) {
+                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        Column(modifier = Modifier.weight(1f)) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        Text(
+                            text = if (manifest == null) "Waiting for Mojang manifest..." else "No matching versions found",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = NebulaTextPrimary
+                        )
+                        Text(
+                            text = "Try refreshing the manifest or clearing your search filter.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = NebulaTextSecondary
+                        )
+                    }
+                }
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(filteredVersions, key = { it.id }) { version ->
+                    val isInstalled = installedVersions.contains(version.id)
+                    LauncherPanel(
+                        modifier = Modifier.fillMaxWidth(),
+                        containerColor = NebulaSurface,
+                        borderColor = if (isInstalled) NebulaSuccess.copy(alpha = 0.35f) else NebulaBorder,
+                        cornerRadius = 13.dp,
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
-                                Text(version.id, style = MaterialTheme.typography.titleMedium)
-                                Surface(
-                                    shape = RoundedCornerShape(6.dp),
-                                    color = NebulaAccent.copy(alpha = 0.16f)
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Text(
-                                        text = version.type.uppercase(),
-                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
-                                        style = MaterialTheme.typography.labelSmall,
-                                        color = NebulaAccentBright
+                                        text = version.id,
+                                        fontFamily = JetBrainsMonoFamily,
+                                        fontWeight = FontWeight.Bold,
+                                        fontSize = 15.sp,
+                                        color = NebulaTextPrimary
                                     )
-                                }
-                            }
-                            Text(
-                                text = "Released ${version.releaseTime.take(10)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                            OutlinedButton(
-                                onClick = {
-                                    loaderTargetVersion = version.id
-                                    onFetchLoaderVersions(version.id, ModLoaderType.FABRIC)
-                                },
-                                enabled = installProgress == null,
-                                shape = RoundedCornerShape(8.dp)
-                            ) {
-                                Icon(Icons.Default.Extension, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(modifier = Modifier.width(4.dp))
-                                Text("Loaders")
-                            }
-
-                            if (isInstalled) {
-                                Surface(
-                                    shape = RoundedCornerShape(8.dp),
-                                    color = NebulaSuccess.copy(alpha = 0.16f)
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    val typeColor = if (version.isRelease) NebulaAccentBright else NebulaWarning
+                                    Box(
+                                        modifier = Modifier
+                                            .background(typeColor.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                            .border(1.dp, typeColor.copy(alpha = 0.35f), RoundedCornerShape(6.dp))
+                                            .padding(horizontal = 6.dp, vertical = 2.dp)
                                     ) {
-                                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(15.dp), tint = NebulaSuccess)
-                                        Text("Installed", style = MaterialTheme.typography.labelMedium, color = NebulaSuccess)
+                                        Text(
+                                            text = version.type.uppercase(),
+                                            fontFamily = JetBrainsMonoFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 9.5.sp,
+                                            color = typeColor
+                                        )
+                                    }
+                                    if (version.id == manifest?.latestRelease) {
+                                        Box(
+                                            modifier = Modifier
+                                                .background(NebulaInfo.copy(alpha = 0.12f), RoundedCornerShape(6.dp))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "LATEST",
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 9.5.sp,
+                                                color = NebulaInfo
+                                            )
+                                        }
                                     }
                                 }
-                            } else {
-                                FilledTonalButton(
-                                    onClick = { onInstallVersion(version) },
+                                Text(
+                                    text = "Released ${version.releaseTime.take(10)}",
+                                    fontFamily = JetBrainsMonoFamily,
+                                    fontSize = 11.sp,
+                                    color = NebulaTextMuted
+                                )
+                            }
+
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                LauncherActionButton(
+                                    text = "Loaders",
+                                    icon = Icons.Default.Extension,
+                                    emphasized = false,
                                     enabled = installProgress == null,
-                                    shape = RoundedCornerShape(8.dp)
-                                ) {
-                                    Icon(Icons.Default.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(modifier = Modifier.width(4.dp))
-                                    Text("Install")
+                                    onClick = {
+                                        loaderTargetVersion = version.id
+                                        onFetchLoaderVersions(version.id, ModLoaderType.FABRIC)
+                                    }
+                                )
+
+                                if (isInstalled) {
+                                    StatusPill(
+                                        label = "Installed",
+                                        color = NebulaSuccess
+                                    )
+                                } else {
+                                    LauncherActionButton(
+                                        text = "Install",
+                                        icon = Icons.Default.Download,
+                                        emphasized = true,
+                                        enabled = installProgress == null,
+                                        onClick = { onInstallVersion(version) }
+                                    )
                                 }
                             }
                         }
@@ -257,47 +300,89 @@ fun VersionsScreen(
 
         AlertDialog(
             onDismissRequest = { loaderTargetVersion = null },
-            title = { Text("Install ModLoader for $gameVer") },
+            containerColor = NebulaSurface,
+            titleContentColor = NebulaTextPrimary,
+            textContentColor = NebulaTextSecondary,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("MODLOADER INSTALLER", style = MaterialTheme.typography.labelSmall, color = NebulaAccentBright)
+                    Text("Minecraft $gameVer", style = MaterialTheme.typography.titleLarge)
+                }
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(ModLoaderType.FABRIC, ModLoaderType.QUILT, ModLoaderType.FORGE, ModLoaderType.NEOFORGE).forEach { loader ->
-                            FilterChip(
+                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        listOf(
+                            ModLoaderType.FABRIC,
+                            ModLoaderType.QUILT,
+                            ModLoaderType.FORGE,
+                            ModLoaderType.NEOFORGE
+                        ).forEach { loader ->
+                            LauncherChipBadge(
+                                label = loader.displayName,
                                 selected = activeLoader == loader,
                                 onClick = {
                                     activeLoader = loader
                                     onFetchLoaderVersions(gameVer, loader)
-                                },
-                                label = { Text(loader.displayName) }
+                                }
                             )
                         }
                     }
 
                     if (loaderVersions.isEmpty()) {
-                        Text(
-                            "No ${activeLoader.displayName} builds returned yet for $gameVer.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                        LauncherPanel(
+                            containerColor = NebulaRail,
+                            borderColor = NebulaBorderSubtle,
+                            contentPadding = PaddingValues(14.dp)
+                        ) {
+                            Text(
+                                text = "No ${activeLoader.displayName} builds returned yet for $gameVer.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = NebulaTextSecondary
+                            )
+                        }
                     } else {
-                        LazyColumn(modifier = Modifier.height(200.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                            items(loaderVersions.take(12)) { lv ->
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
+                        LazyColumn(
+                            modifier = Modifier.height(220.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            items(loaderVersions.take(16)) { lv ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = NebulaRail,
+                                    border = BorderStroke(1.dp, NebulaBorderSubtle)
                                 ) {
-                                    Column {
-                                        Text(lv.version, fontWeight = FontWeight.SemiBold, style = MaterialTheme.typography.bodyMedium)
-                                        Text(if (lv.isStable) "Stable" else "Beta/Latest", style = MaterialTheme.typography.bodySmall)
-                                    }
-                                    FilledTonalButton(
-                                        onClick = {
-                                            onInstallModLoader(gameVer, activeLoader, lv.version)
-                                            loaderTargetVersion = null
-                                        }
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .padding(horizontal = 12.dp, vertical = 9.dp),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Text("Install")
+                                        Column(modifier = Modifier.weight(1f)) {
+                                            Text(
+                                                text = lv.version,
+                                                fontFamily = JetBrainsMonoFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 13.sp,
+                                                color = NebulaTextPrimary
+                                            )
+                                            Text(
+                                                text = if (lv.isStable) "Stable release" else "Beta / Latest",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = if (lv.isStable) NebulaSuccess else NebulaWarning
+                                            )
+                                        }
+                                        LauncherActionButton(
+                                            text = "Install",
+                                            onClick = {
+                                                onInstallModLoader(gameVer, activeLoader, lv.version)
+                                                loaderTargetVersion = null
+                                            }
+                                        )
                                     }
                                 }
                             }
@@ -306,7 +391,9 @@ fun VersionsScreen(
                 }
             },
             confirmButton = {
-                TextButton(onClick = { loaderTargetVersion = null }) { Text("Close") }
+                TextButton(onClick = { loaderTargetVersion = null }) {
+                    Text("Close", color = NebulaTextPrimary)
+                }
             }
         )
     }
@@ -318,9 +405,28 @@ fun VersionsScreen(
         var selectedLoader by remember { mutableStateOf(ModLoaderType.VANILLA) }
         var allocatedRam by remember { mutableIntStateOf(3072) }
 
+        val textFieldColors = OutlinedTextFieldDefaults.colors(
+            focusedBorderColor = NebulaAccent,
+            unfocusedBorderColor = NebulaBorder,
+            focusedContainerColor = NebulaRail,
+            unfocusedContainerColor = NebulaRail,
+            focusedTextColor = NebulaTextPrimary,
+            unfocusedTextColor = NebulaTextPrimary,
+            focusedLabelColor = NebulaAccentBright,
+            unfocusedLabelColor = NebulaTextSecondary
+        )
+
         AlertDialog(
             onDismissRequest = { showCreateProfileDialog = false },
-            title = { Text("Create Game Profile") },
+            containerColor = NebulaSurface,
+            titleContentColor = NebulaTextPrimary,
+            textContentColor = NebulaTextSecondary,
+            title = {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("NEW INSTALLATION", style = MaterialTheme.typography.labelSmall, color = NebulaAccentBright)
+                    Text("Create Game Profile", style = MaterialTheme.typography.titleLarge)
+                }
+            },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     OutlinedTextField(
@@ -328,6 +434,8 @@ fun VersionsScreen(
                         onValueChange = { profileName = it },
                         label = { Text("Profile Name") },
                         singleLine = true,
+                        colors = textFieldColors,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
                     OutlinedTextField(
@@ -335,39 +443,63 @@ fun VersionsScreen(
                         onValueChange = { selectedVersionId = it },
                         label = { Text("Minecraft Version") },
                         singleLine = true,
+                        colors = textFieldColors,
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth()
                     )
-                    Text("ModLoader", style = MaterialTheme.typography.labelMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("ModLoader", style = MaterialTheme.typography.labelMedium, color = NebulaTextSecondary)
+                    Row(
+                        modifier = Modifier.horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
                         ModLoaderType.entries.forEach { loader ->
-                            FilterChip(
+                            LauncherChipBadge(
+                                label = loader.displayName,
                                 selected = selectedLoader == loader,
-                                onClick = { selectedLoader = loader },
-                                label = { Text(loader.displayName) }
+                                onClick = { selectedLoader = loader }
                             )
                         }
                     }
-                    Text("RAM: $allocatedRam MB", style = MaterialTheme.typography.labelMedium)
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("Memory Allocation", style = MaterialTheme.typography.labelMedium, color = NebulaTextSecondary)
+                        Text(
+                            text = "$allocatedRam MB",
+                            fontFamily = JetBrainsMonoFamily,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 12.sp,
+                            color = NebulaAccentBright
+                        )
+                    }
                     Slider(
                         value = allocatedRam.toFloat(),
                         onValueChange = { allocatedRam = it.toInt() },
                         valueRange = 1024f..8192f,
-                        steps = 13
+                        steps = 13,
+                        colors = SliderDefaults.colors(
+                            thumbColor = NebulaAccentBright,
+                            activeTrackColor = NebulaAccent,
+                            inactiveTrackColor = NebulaSurfaceElevated
+                        )
                     )
                 }
             },
             confirmButton = {
-                Button(
+                LauncherActionButton(
+                    text = "Save Profile",
+                    icon = Icons.Default.CheckCircle,
                     onClick = {
                         onCreateProfile(profileName, selectedVersionId, selectedLoader, null, allocatedRam)
                         showCreateProfileDialog = false
                     }
-                ) {
-                    Text("Save")
-                }
+                )
             },
             dismissButton = {
-                TextButton(onClick = { showCreateProfileDialog = false }) { Text("Cancel") }
+                TextButton(onClick = { showCreateProfileDialog = false }) {
+                    Text("Cancel", color = NebulaTextSecondary)
+                }
             }
         )
     }
