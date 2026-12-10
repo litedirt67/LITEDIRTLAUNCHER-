@@ -84,5 +84,12 @@ abstract class LauncherDatabase : RoomDatabase() {
                 instance
             }
         }
+
+        internal fun resetForTesting() {
+            synchronized(this) {
+                INSTANCE?.close()
+                INSTANCE = null
+            }
+        }
     }
 }

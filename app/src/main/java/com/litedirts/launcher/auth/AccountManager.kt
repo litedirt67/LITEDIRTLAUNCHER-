@@ -41,7 +41,7 @@ class AccountManager(context: Context) {
         val trimmed = username.trim().ifBlank { "Player" }
         val uuid = UUID.nameUUIDFromBytes("OfflinePlayer:$trimmed".toByteArray()).toString()
         val acc = Account(
-            id = "offline_${System.currentTimeMillis()}",
+            id = "offline_${UUID.randomUUID()}",
             username = trimmed,
             uuid = uuid,
             type = AccountType.OFFLINE,

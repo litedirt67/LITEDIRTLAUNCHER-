@@ -31,8 +31,8 @@ class NativeLibraryManager(
 ) {
     fun inspectNativeBackend(selectedRenderer: RendererBackend): NativeBackendStatus {
         val abi = Build.SUPPORTED_ABIS?.firstOrNull() ?: "arm64-v8a"
-        val searchDirs = listOf(
-            File(context.applicationInfo.nativeLibraryDir),
+        val searchDirs = listOfNotNull(
+            context.applicationInfo.nativeLibraryDir?.takeIf { it.isNotBlank() }?.let { File(it) },
             File(storage.nativeLibrariesDir, abi),
             storage.nativeLibrariesDir
         )
@@ -82,9 +82,9 @@ class NativeLibraryManager(
 
     fun getLibrarySearchPath(nativesDir: File): String {
         val abi = Build.SUPPORTED_ABIS?.firstOrNull() ?: "arm64-v8a"
-        return listOf(
+        return listOfNotNull(
             nativesDir.absolutePath,
-            context.applicationInfo.nativeLibraryDir,
+            context.applicationInfo.nativeLibraryDir?.takeIf { it.isNotBlank() },
             File(storage.nativeLibrariesDir, abi).absolutePath
         ).distinct().joinToString(":")
     }
